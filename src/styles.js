@@ -5,7 +5,7 @@
 export const DEFAULT_STYLE = { win: 0, tex: 0, pitch: 'hipped' };
 
 export const STYLES = [
-  [/McKeldin Library/i, { pitch: null, h: 18.5, lv: 4, mansard: [5.5, 9] }], // 4 storeys under a slate hip roof (photos)
+  [/McKeldin Library/i, { pitch: null, lv: 5, mansard: [3.5, 7] }], // slate hip roof over the LiDAR roof height (photos)
   [/Edward St\.? ?John|Learning and Teaching/i, { win: 1, wall: '#a35a43', flat: true }],
   [/Hornbake/i, { flat: true, wall: '#94503a' }],
   [/Biology.?Psychology|Bio.?Psych|Biosciences Research/i, { win: 1, wall: '#9c5440', flat: true }],

@@ -173,16 +173,19 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
     const roofShape = b.roof || sty.pitch || null, A = area(outer);
     const box = roofShape ? obb(outer) : null;
     const box0 = r => obb(r);
-    const pitched = box && rings.length === 1 && !sty.flat && A / box[6] > (b.roof ? 0.72 : 0.86) && (b.roof || (A < 3500 && box[5] < 40));
+    const pitchedOK = box && rings.length === 1 && !sty.flat && A / box[6] > (b.roof ? 0.72 : 0.86) && (b.roof || (A < 3500 && box[5] < 40));
+    const pitched = pitchedOK;
     if (sty.mansard && box0(outer)) { // Georgian slate roof: walls to the eave, slopes up to a flat top
       const bx = box0(outer), [rise, ins] = sty.mansard;
       for (const r of rings) walls(B, r, foot, top, base, top - base, wall, 1, style);
       mansardRoof(B, bx, top, rise, ins, rgb(sty.roof || palette.roofPitched, 0.95));
     } else if (pitched) {
-      const rise = Math.min(box[5] / 2 * Math.tan(THREE.MathUtils.degToRad(small ? 35 : 28)), b.h * 0.45), eave = top - rise;
+      const geo = Math.min(box[5] / 2 * Math.tan(THREE.MathUtils.degToRad(small ? 35 : 28)), b.h * 0.45);
+      const rise = b.eave != null ? Math.min(Math.max(b.h - b.eave, 1.5), box[5] / 2 * 1.2, b.h * 0.6) : geo, eave = top - rise; // measured eave when LiDAR has one
       for (const r of rings) walls(B, r, foot, eave, base, eave - base, wall, 1, style);
       pitchedRoof(B, box, roofShape, eave, rise, wall, rgb(sty.roof || palette.roofPitched, 0.92 + j * 0.16), base);
     } else if (area(outer) > 80) { // flat roof with a 0.7 m parapet
+      const top = b.hflat != null ? base + b.hflat : base + b.h; // a measured sloped roof we can't pitch here: use its median height
       const par = top + 0.7, trim = rgb(sty.trim || palette.trim), ins = rings.map(r => inset(r, 0.3));
       for (const r of rings) walls(B, r, foot, par, base, par - base, wall, 1, style);
       for (const r of ins) walls(B, [...r].reverse(), top, par, base, 0, trim, 2, NO_STYLE); // inner face, facing the roof
@@ -191,6 +194,7 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
           B.quad([[r[i][0], par, r[i][1]]], [[r[n][0], par, r[n][1]]], [[s[n][0], par, s[n][1]]], [[s[i][0], par, s[i][1]]], [0, 1, 0], trim); } });
       cap(B, ins, top, rgb(palette.roof, 0.94 + j * 0.12));
     } else {
+      const top = b.hflat != null ? base + b.hflat : base + b.h;
       for (const r of rings) walls(B, r, foot, top, base, top - base, wall, 1, style);
       cap(B, rings, top, rgb(palette.roof));
     }

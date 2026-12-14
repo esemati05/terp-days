@@ -16,7 +16,7 @@ export function makeHeightField(t) {
   };
   // lattice: ~6 m cells, at most 256 per side
   const W = dx * (nx - 1), D = dz * (nz - 1);
-  const sx = Math.min(256, Math.ceil(W / 6)), sz = Math.min(256, Math.ceil(D / 6)), cx = W / sx, cz = D / sz;
+  const sx = Math.min(400, Math.ceil(W / 4.5)), sz = Math.min(400, Math.ceil(D / 4.5)), cx = W / sx, cz = D / sz;
   const heightAt = (x, z) => {
     const fx = Math.min(Math.max((x - x0) / cx, 0), sx - 1e-4), fz = Math.min(Math.max((z - z0) / cz, 0), sz - 1e-4);
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j;
