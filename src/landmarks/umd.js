@@ -3,7 +3,7 @@
 // Everything merges into one geometry with the shared vertex-colour material: 1 draw call.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { palette, paint, solidMaterial } from '../look.js';
+import { palette, paint, solidMaterial, U } from '../look.js';
 import { area } from '../geom.js';
 
 export const NAMES = {
@@ -146,6 +146,45 @@ export function buildUMD({ data, records, heightAt }) {
     out.testudo = testudo(x + 6, z - 6, 0);
   }
 
+  // McKeldin Mall fountain: a long stone runnel of stepped pools with jets, from the sundial at the Mall's centre
+  // toward its east end. Position and width come from the OSM "McKeldin Mall fountain" polygon; the length runs on
+  // to the east end of the Mall.
+  const fArea = data.areas.find(a => a.name && /McKeldin Mall fountain/i.test(a.name));
+  const mallArea = data.areas.find(a => a.name && NAMES.mall.test(a.name));
+  out.jets = [];
+  if (fArea) {
+    const f = fArea.rings[0], xs = [], zs = [];
+    for (let i = 0; i < f.length; i += 2) { xs.push(f[i]); zs.push(f[i + 1]); }
+    const z = (Math.min(...zs) + Math.max(...zs)) / 2, W = Math.max(3.5, Math.max(...zs) - Math.min(...zs));
+    const x0 = Math.min(...xs);
+    let mallEnd = Math.max(...xs);
+    if (mallArea) { const m = mallArea.rings[0]; for (let i = 0; i < m.length; i += 2) mallEnd = Math.max(mallEnd, m[i]); }
+    const x1 = Math.max(Math.max(...xs), mallEnd - 28);
+    const n = Math.max(1, Math.round((x1 - x0) / 7)), seg = (x1 - x0) / n;
+    const stone = '#b9ad9b', water = '#5b8c96';
+    for (let k = 0; k < n; k++) {
+      const cx = x0 + seg * (k + 0.5), y = Math.min(heightAt(cx - seg / 2, z), heightAt(cx + seg / 2, z), heightAt(cx, z));
+      push(new THREE.BoxGeometry(seg + 0.02, 0.7, 0.45).translate(cx, y + 0.1, z - W / 2), stone);   // curbs
+      push(new THREE.BoxGeometry(seg + 0.02, 0.7, 0.45).translate(cx, y + 0.1, z + W / 2), stone);
+      push(new THREE.BoxGeometry(seg, 0.08, W - 0.4).translate(cx, y + 0.28, z), water);             // water surface
+      push(new THREE.BoxGeometry(0.35, 0.55, W - 0.4).translate(cx + seg / 2, y + 0.05, z), stone);  // weir between pools
+      for (let j = 0; j < 2; j++) out.jets.push([cx - seg / 4 + j * seg / 2, y + 0.32, z]);
+      for (let j = 0; j < 3; j++) out.solids.push({ x: cx - seg / 3 + j * seg / 3, z, r: W / 2 + 0.2 });
+    }
+    // end caps
+    for (const ex of [x0, x1]) { const y = heightAt(ex, z); push(new THREE.BoxGeometry(0.45, 0.7, W + 0.45).translate(ex, y + 0.1, z), stone); }
+    // the sundial, at the west head of the fountain
+    const sx = x0 - 6, sy = heightAt(sx, z);
+    push(new THREE.CylinderGeometry(3.0, 3.1, 0.25, 24).translate(sx, sy + 0.05, z), '#a99d8b');
+    push(new THREE.CylinderGeometry(2.2, 2.3, 0.25, 24).translate(sx, sy + 0.3, z), stone);
+    push(new THREE.CylinderGeometry(0.45, 0.55, 1.0, 12).translate(sx, sy + 0.9, z), stone);
+    push(new THREE.CylinderGeometry(0.75, 0.75, 0.08, 24).translate(sx, sy + 1.44, z), '#6b5a3a');
+    const g = new THREE.Shape(); g.moveTo(-0.55, 0); g.lineTo(0.5, 0); g.lineTo(-0.55, 0.55); g.closePath();
+    push(new THREE.ExtrudeGeometry(g, { depth: 0.04, bevelEnabled: false }).translate(0, 0, -0.02).rotateY(Math.PI / 2).translate(sx, sy + 1.48, z), '#5d4a30');
+    out.solids.push({ x: sx, z, r: 1.0 });
+    out.sundial = [sx, z];
+  }
+
   // benches facing Testudo, lamp posts round him
   const T = out.testudo;
   for (let k = 0; k < 4; k++) {
@@ -161,6 +200,22 @@ export function buildUMD({ data, records, heightAt }) {
   }
 
   const mesh = new THREE.Mesh(mergeGeometries(P), solidMaterial());
+  // fountain jets: thin bright plumes that bob, drawn additively (no shadow)
+  if (out.jets.length) {
+    const jg = mergeGeometries(out.jets.map(([x, y, z], i) => {
+      const c = new THREE.ConeGeometry(0.06, 1.0, 6, 1, true).translate(x, y + 0.5, z);
+      c.setAttribute('aPh', new THREE.Float32BufferAttribute(new Array(c.attributes.position.count).fill(i * 1.7), 1));
+      return c;
+    }));
+    const jm = new THREE.Mesh(jg, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime },
+      vertexShader: `attribute float aPh; uniform float uTime; varying float vH;
+        void main(){ vec3 p = position; float base = p.y; vH = uv.y; p.y += (uv.y) * 0.25 * sin(uTime * 3.0 + aPh);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+      fragmentShader: `varying float vH; void main(){ gl_FragColor = vec4(vec3(0.30, 0.33, 0.35) * (1.0 - vH * 0.8), 1.0); }`,
+    }));
+    jm.layers.set(1); out.jetMesh = jm;
+  }
   mesh.name = 'umd-landmarks';
   out.mesh = mesh;
   out.triangles = mesh.geometry.attributes.position.count / 3;

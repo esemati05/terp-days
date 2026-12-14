@@ -14,6 +14,7 @@ import { createGame } from './game/game.js';
 import { createLeaves } from './leaves.js';
 import { createMinimap } from './minimap.js';
 import { installTouch } from './touch.js';
+import { createShadows } from './shadows.js';
 import { U } from './look.js';
 import { toPts, inside, area } from './geom.js';
 
@@ -49,6 +50,8 @@ async function main() {
   const mobile = matchMedia('(pointer: coarse)').matches;
   renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.3, 9000);
+  camera.layers.enable(1); // layer 1: drawn, but casts no shadow (sky, leaves, beams, fountain jets)
+  const shadows = createShadows(renderer, mobile ? 1024 : 2048, mobile ? 100 : 140);
   renderer.getContext().canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); $('loading').classList.remove('done'); fail('The graphics card took a break. Reload the page to continue.'); });
 
   bar(0.45, 'Laying the brick paths…'); await tick();
@@ -61,12 +64,14 @@ async function main() {
   const landmarks = buildLandmarks(buildings.records, heightAt);
   const umd = buildUMD({ data, records: buildings.records, heightAt });
   scene.add(buildings.group, landmarks.group, umd.mesh);
+  if (umd.jetMesh) scene.add(umd.jetMesh);
 
   bar(0.8, 'Turning the leaves orange…'); await tick();
   const trees = buildTrees(data, heightAt, buildings, ground);
   buildings.treePoints = trees.points;
   const sky = buildSky();
   const leaves = createLeaves(mobile ? 140 : 260);
+  leaves.mesh.layers.set(1);
   scene.add(trees.group, sky.mesh, leaves.mesh);
 
   const player = createPlayer({ camera, dom: canvas, heightAt, buildings });
@@ -105,7 +110,7 @@ async function main() {
 
   // title flyover: the camera slowly circles Testudo and McKeldin
   let titleOn = !qs.has('play'), clock = 0;
-  const orbit = new THREE.Vector3(T.x, T.y + 4, T.z);
+  const orbit = new THREE.Vector3(T.x, T.y + 4, T.z), shadowCenter = new THREE.Vector3(), sunFlat = new THREE.Vector3(U.uSunDir.value.x, 0, U.uSunDir.value.z).normalize();
   const frame = dt => {
     clock += dt; U.uTime.value = clock;
     input.frozen = titleOn || !!document.querySelector('.modal.open');
@@ -120,6 +125,8 @@ async function main() {
     sky.update(camera.position); trees.update(camera.position);
     leaves.update(dt, clock, camera.position, heightAt);
     if (!titleOn) { game.update(dt, clock); place(performance.now()); minimap.draw(player.pos.x, player.pos.z, player.state.camYaw, player.state.yaw, game.markers()); }
+    shadowCenter.copy(titleOn ? orbit : player.pos).addScaledVector(sunFlat, 35); // reach toward the sun for long casters
+    shadows.update(scene, shadowCenter);
     renderer.render(scene, camera);
   };
   const info = { name, buildings: buildings.stats, landmarks: { ...landmarks.stats, umdTriangles: umd.triangles, found: Object.fromEntries(Object.entries(umd.place).map(([k, v]) => [k, v?.name || (Array.isArray(v) ? v.map(Math.round) : null)])) }, trees: trees.stats, testudo: [T.x, T.z].map(Math.round), spawn: spawn.map(Math.round) };

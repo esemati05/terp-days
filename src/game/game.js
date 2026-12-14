@@ -115,7 +115,7 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
     const s = it.hidden ? 0.16 : 0.24;
     const gem = new THREE.Mesh(paint(new THREE.OctahedronGeometry(s, 0), RCOL[it.rarity]), gemMat);
     gem.position.y = 0.9; g.add(gem);
-    if (!it.hidden) { const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 6, 10, 1, true).translate(0, 3, 0), beamMat); g.add(beam); }
+    if (!it.hidden) { const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 6, 10, 1, true).translate(0, 3, 0), beamMat); beam.layers.set(1); g.add(beam); }
     g.position.set(x, y, z); scene.add(g);
     items.push({ it, g, gem, x, z });
   }
@@ -165,10 +165,7 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
     const p = player.pos;
     if (riding) return { kind: 'dismount', label: 'Step off the Lime' };
     const dT = Math.hypot(p.x - T.x, p.z - T.z);
-    if (dT < 3.6) {
-      const cd = S.rubAt + XP.rubCooldown - now();
-      return { kind: 'testudo', label: cd > 0 ? `Leave an offering (nose rub ready in ${Math.ceil(cd)} s)` : "Rub Testudo's nose", cd };
-    }
+    if (dT < 3.6) return { kind: 'testudo', label: "Rub Testudo's nose", alt: 'Leave an offering' };
     let best = null, bd = 2.4;
     for (const l of limes) { const d = Math.hypot(p.x - l.x, p.z - l.z); if (d < bd) { bd = d; best = l; } }
     if (best) return { kind: 'lime', label: 'Hop on a Lime', lime: best };
@@ -188,21 +185,34 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
       return;
     }
     if (target.kind === 'testudo') {
-      if (target.cd > 0) { openBag(true); return; }
       const p = player.pos; player.face(Math.atan2(-(T.nose[0] - p.x), -(T.nose[2] - p.z)));
-      player.state.rub = 1.5; chime('rub');
-      setTimeout(() => { S.rubs++; S.rubAt = now(); gain(XP.rubNose, "Rubbed Testudo's nose"); toast('🐢 Good luck on your exams.', ''); }, 1500);
+      player.state.rub = 1.2; chime('rub');
+      setTimeout(() => { S.rubs++; S.rubAt = now(); gain(XP.rubNose, "Rubbed Testudo's nose"); if (S.rubs % 10 === 0) toast(`🐢 ${S.rubs} nose rubs. Testudo is very lucky now.`); }, 1200);
     }
+  }
+  function alt() { if (target?.kind === 'testudo') openBag(true); }
+  // summon a Lime right next to you (L, or the scooter button)
+  function summonLime() {
+    if (riding || input.frozen) return;
+    const p = player.pos, yaw = player.state.yaw, x = p.x + Math.cos(yaw) * 1.1, z = p.z - Math.sin(yaw) * 1.1;
+    let l = limes.find(l => l.summoned);
+    if (!l) { l = { m: scooterMesh(limeMat), summoned: true }; scene.add(l.m); limes.push(l); }
+    l.x = x; l.z = z; l.m.position.set(x, heightAt(x, z), z); l.m.rotation.set(0, yaw, 0.12); l.m.visible = true;
+    toast('🛴 A Lime rolls up. Walk to it and press E.'); chime('xp');
   }
   addEventListener('keydown', e => {
     if (e.repeat) return;
     if (e.code === 'KeyE') { if (!document.querySelector('.modal.open')) act(); }
+    if (e.code === 'KeyF') { if (!document.querySelector('.modal.open')) alt(); }
+    if (e.code === 'KeyL') summonLime();
     if (e.code === 'KeyB') toggle('book');
     if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); toggle('bag'); }
     if (e.code === 'KeyJ') toggle('journal');
     if (e.code === 'Escape') closeAll();
   });
   $('act').addEventListener('click', act);
+  $('alt').addEventListener('click', alt);
+  $('btn-lime').addEventListener('click', summonLime);
   $('btn-bag').addEventListener('click', () => toggle('bag'));
   $('btn-book').addEventListener('click', () => toggle('book'));
   $('btn-journal').addEventListener('click', () => toggle('journal'));
@@ -311,7 +321,8 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
         if (p.x > x0 - 10 && p.x < x1 + 10 && p.z > z0 - 10 && p.z < z1 + 10) { S.visited.push(k); save(); toast(`Visited ${r.name}`); checkTasks(); }
       }
       target = nearest();
-      $('prompt').textContent = target ? target.label : '';
+      $('prompt').innerHTML = target ? `<span class="k">E</span>${target.label}${target.alt ? ` <span class="k">F</span>${target.alt}` : ''}` : '';
+      $('alt').classList.toggle('show', !!target?.alt);
       $('act').classList.toggle('show', !!target);
       $('prompt').classList.toggle('show', !!target);
       if (tick % 120 === 0) save();

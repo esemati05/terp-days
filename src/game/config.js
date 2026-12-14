@@ -14,8 +14,7 @@ export const LEVELS = [
 export const NEXT_STEP = 700;
 
 export const XP = {
-  rubNose: 40,          // rub Testudo's nose (then a cooldown)
-  rubCooldown: 120,     // seconds
+  rubNose: 15,          // every rub of Testudo's nose (rub as much as you like)
   offeringMul: 2,       // an offering is worth this times the item's XP
   scooterPer100m: 6,    // riding a Lime
   shortcutPer25m: 3,    // riding a Lime across a lawn: cutting through campus

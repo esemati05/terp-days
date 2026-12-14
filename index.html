@@ -62,8 +62,10 @@
   #buttons button small { position: absolute; bottom: -2px; right: -2px; font-size: 10px; background: var(--ink); color: var(--paper); border-radius: 6px; padding: 0 4px; }
   #prompt { bottom: 92px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 999px; background: rgb(59 42 32 / .82); color: var(--paper); opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
   #prompt.show { opacity: 1; }
-  #prompt::before { content: 'E'; display: inline-block; margin-right: 8px; padding: 0 7px; border-radius: 5px; background: var(--paper); color: var(--ink); font-size: 13px; }
-  body.touch #prompt::before { content: '✋'; background: none; padding: 0; }
+  #prompt .k { display: inline-block; margin: 0 8px 0 4px; padding: 0 7px; border-radius: 5px; background: var(--paper); color: var(--ink); font-size: 13px; }
+  body.touch #prompt .k { display: none; }
+  #alt { display: none; }
+  body.touch #alt.show { display: block; background: var(--gold); }
   #act { display: none; }
   #hint { left: 14px; bottom: 14px; font-size: 12px; padding: 7px 12px; border-radius: 12px; background: rgb(244 234 213 / .75); }
   #credit { left: 50%; bottom: 4px; transform: translateX(-50%); font-size: 10px; color: rgb(244 234 213 / .8); text-shadow: 0 1px 2px rgb(0 0 0 / .6); white-space: nowrap; }
@@ -149,13 +151,15 @@
 <div id="toasts" class="hud"></div>
 <div id="levelup" class="hud"><div class="k">You are now a</div><div id="levelup-name"></div></div>
 <div id="prompt" class="hud"></div>
-<div id="hint" class="hud">Click to look · WASD walk · Shift run · Space jump · E interact</div>
+<div id="hint" class="hud">Click to look · WASD walk · Shift run · Space jump · E interact · L Lime</div>
 <div id="buttons" class="hud">
+  <button id="btn-lime" title="Summon a Lime (L)">🛴<small>L</small></button>
   <button id="btn-journal" title="Journal (J)">🗒️<small>J</small></button>
   <button id="btn-book" title="Textbook (B)">📕<small>B</small></button>
   <button id="btn-bag" title="Bag (I)">🎒<small>I</small></button>
 </div>
 <div id="tbtns">
+  <button id="alt" class="tbtn" aria-label="Leave an offering">🎁</button>
   <button id="act" class="tbtn" aria-label="Interact">✋</button>
   <button id="t-jump" class="tbtn" aria-label="Jump">⤒</button>
   <button id="t-run" class="tbtn" aria-label="Run">🏃</button>
@@ -176,7 +180,7 @@
 <div id="journal" class="modal"><div class="card"><button class="close" aria-label="Close">×</button>
   <h2>Journal</h2><p id="journal-level" class="hint"></p>
   <div class="cols"><div><h3>Things to do</h3><ul id="journal-tasks"></ul></div><div><h3>Class standing</h3><ul id="journal-levels"></ul></div></div>
-  <p class="keys">E interact · B textbook · I bag · J journal · Shift run · Space jump · Esc close</p>
+  <p class="keys">E interact · F offering · L summon a Lime · B textbook · I bag · J journal · Shift run · Space jump · Esc close</p>
   <button id="reset">Start over</button>
 </div></div>
 
@@ -184,7 +188,7 @@
   <h1>Terp <em>Days</em></h1>
   <div class="sub">an autumn afternoon at College Park</div>
   <div class="menu"><button id="play" class="btn primary">Play</button><button id="howbtn" class="btn">How to play</button></div>
-  <div class="how" id="how">Walk the campus in the fall. Rub Testudo's nose, leave him offerings, hop on Lime scooters (riding across the lawns counts as <i>cutting through campus</i>), read your textbook, and pick up things people dropped. Every bit of XP moves you from Freshman toward Señor Senior.<br><br>Computer: WASD to walk, mouse to look, E to interact, B textbook, I bag, J journal.<br>Phone: left stick to walk, drag to look, ✋ to interact.</div>
+  <div class="how" id="how">Walk the campus in the fall. Rub Testudo's nose, leave him offerings, hop on Lime scooters (riding across the lawns counts as <i>cutting through campus</i>), read your textbook, and pick up things people dropped. Every bit of XP moves you from Freshman toward Señor Senior.<br><br>Computer: WASD to walk, mouse to look, E to interact, F to leave an offering, L to summon a Lime, B textbook, I bag, J journal.<br>Phone: left stick to walk, drag to look, ✋ to interact, 🎁 to make an offering, 🛴 for a Lime.</div>
   <div class="fine">Fan-made and unofficial. Not affiliated with the University of Maryland.<br>Map data © OpenStreetMap contributors</div>
 </div>
 

@@ -72,7 +72,8 @@ export function buildTerrain(field, groundTex) {
         vec2 uv = (vWorld.xz - uRect.xy) / uRect.zw;
         bool off = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
         vec3 albedo = off ? uEdge : texture2D(uMap, vec2(uv.x, 1.0 - uv.y)).rgb;
-        gl_FragColor = vec4(fog(twoTone(albedo, normalize(vN), 1.0), vWorld), 1.0);
+        vec3 nn = normalize(vN);
+        gl_FragColor = vec4(fog(twoTone(albedo, nn, shadowAt(vWorld, nn)), vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });

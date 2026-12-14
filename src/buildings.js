@@ -260,7 +260,7 @@ function buildingMaterial() {
             col = mix(far, near, detail);
           }
         }
-        gl_FragColor = vec4(fog(twoTone(col, n, 1.0), vWorld), 1.0);
+        gl_FragColor = vec4(fog(twoTone(col, n, shadowAt(vWorld, n)), vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });

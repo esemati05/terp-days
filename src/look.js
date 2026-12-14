@@ -27,17 +27,18 @@ export const palette = {
   // trees: fall crowns (most turned, a few still green); hue/value jittered per tree
   crowns: ['#b8432f', '#d9772b', '#e3b23c', '#c9562b', '#e0952f', '#a8392a', '#6e8b3d', '#d6a33a'],
   conifer: '#3f5f3b', trunk: '#4f3b2e',
+  clouds: ['#ffb26b', '#f28a5b', '#b9798a', '#6f6f93'], // lit edge -> core -> shadowed underside -> away from the sun
   // the player
   body: '#b23a2e', accent: '#2b2b2f', skin: '#d9a47e', jeans: '#3d5476', shoe: '#efe9df',
   // sky and light: late-October afternoon, low warm sun
-  skyTop: '#5f8fc4', skyMid: '#a9c4dc', horizon: '#ecd9bf', horizonSun: '#f7c88f', sun: '#ffd9a0',
-  sunElevation: 21, sunAzimuth: 238,      // degrees; azimuth from north, clockwise (sun in the SW)
-  sunTint: [1.06, 0.92, 0.74],            // warm golden light
-  shadeMul: [0.50, 0.50, 0.66],           // cool violet-blue shade, hue kept
+  skyTop: '#4f78ad', skyMid: '#c9a9a4', horizon: '#f0c08e', horizonSun: '#ffb466', sun: '#ffc27a',
+  sunElevation: 10, sunAzimuth: 248,      // degrees; golden hour, low sun in the WSW
+  sunTint: [1.18, 0.86, 0.58],            // golden-hour light
+  shadeMul: [0.42, 0.42, 0.60],           // cool violet-blue shade, hue kept
   bounce: [0.12, 0.07, 0.03],             // warm bounce off leaf-covered ground
-  fog: [0.00045, 0.00012, 1 / 40, 0.85],  // soft nostalgic haze
+  fog: [0.0005, 0.00012, 1 / 40, 0.85],   // soft golden haze
   fogDesat: 0.12,
-  grade: [1.03, 0.99, 0.92],              // final warm grade
+  grade: [1.04, 0.98, 0.90],              // final warm grade
   lift: [0.035, 0.025, 0.03],             // lifted blacks (film look)
 };
 
@@ -54,6 +55,7 @@ export const U = {
   uBounce: { value: v3(palette.bounce) }, uHorizon: { value: lin(palette.horizon) }, uHorizonSun: { value: lin(palette.horizonSun) },
   uFog: { value: new THREE.Vector4(...palette.fog) }, uFogDesat: { value: palette.fogDesat },
   uGrade: { value: v3(palette.grade) }, uLift: { value: v3(palette.lift) }, uTime: { value: 0 },
+  uShadowMap: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowTexel: { value: 1 / 2048 },
   uSkyTop: { value: lin(palette.skyTop) }, uSkyMid: { value: lin(palette.skyMid) }, uSunColor: { value: lin(palette.sun) },
 };
 
@@ -63,6 +65,20 @@ export const U = {
 export const LIGHT = /* glsl */`
 uniform vec3 uSunDir, uSunTint, uShadeMul, uBounce;
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+uniform sampler2D uShadowMap; uniform mat4 uShadowMatrix; uniform float uShadowOn, uShadowTexel;
+// 1 = lit, 0 = in a cast shadow. Depth from the sun's orthographic shadow camera, 3x3 PCF, faded at the map's edge.
+float shadowAt(vec3 wp, vec3 n) {
+  if (uShadowOn < 0.5) return 1.0;
+  float g = 1.0 - clamp(dot(n, uSunDir), 0.0, 1.0);          // grazing light needs more offset
+  vec4 c = uShadowMatrix * vec4(wp + n * (0.15 + 0.9 * g), 1.0);
+  vec3 p = c.xyz / c.w * 0.5 + 0.5;
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+  float s = 0.0;
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+    s += step(p.z - 0.0006 - 0.0012 * g, texture2D(uShadowMap, p.xy + vec2(i, j) * uShadowTexel).r);
+  vec2 e = min(p.xy, 1.0 - p.xy);
+  return mix(1.0, s / 9.0, smoothstep(0.0, 0.06, min(e.x, e.y)));
+}
 vec3 twoTone(vec3 albedo, vec3 n, float shadow) {
   float ndl = dot(n, uSunDir);
   float lit = smoothstep(-0.05, 0.12, ndl) * shadow;
@@ -122,7 +138,8 @@ export function solidMaterial() {
     fragmentShader: /* glsl */`${LIGHT}${FOG}
       varying vec3 vCol, vN, vWorld;
       void main() {
-        gl_FragColor = vec4(fog(twoTone(vCol, normalize(vN), 1.0), vWorld), 1.0);
+        vec3 nn = normalize(vN);
+        gl_FragColor = vec4(fog(twoTone(vCol, nn, shadowAt(vWorld, nn)), vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });

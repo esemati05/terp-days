@@ -23,15 +23,15 @@ export const BOOK = {
     {
       title: 'The Ways of Testudo',
       pages: [
-        'A bronze Testudo stands on a granite pedestal in front of McKeldin Library. Rub his nose for luck before an exam. Generations of students have, which is why his nose is shinier than the rest of him.\n\nIn this game, walk up to him and press E (or tap the hand button).',
-        'During finals, students leave offerings at Testudo: snacks, notes, small objects, hopes and dreams. The more an offering means to you, the more luck it brings. That is how luck works. Probably.\n\nIn this game, offer something from your bag at Testudo for bonus XP.',
+        'A bronze Testudo stands on a granite pedestal in front of McKeldin Library. Rub his nose for luck before an exam. Generations of students have, which is why his nose is shinier than the rest of him.\n\nIn this game, walk up to him and press E (or tap the hand button). Rub as often as you like.',
+        'During finals, students leave offerings at Testudo: snacks, notes, small objects, hopes and dreams. The more an offering means to you, the more luck it brings. That is how luck works. Probably.\n\nIn this game, press F at Testudo (or tap the gift button) to offer something from your bag for bonus XP.',
       ],
       quiz: { q: 'What do students rub on Testudo for luck?', a: ['His shell', 'His tail', 'His nose', 'His pedestal'], right: 2 },
     },
     {
       title: 'Getting Around',
       pages: [
-        'Campus is big. Your legs are tired. Luckily there are Lime scooters parked all over campus. Hop on one and press E again to step off.\n\nRiding a Lime earns XP. Riding a Lime straight across a lawn is called "cutting through campus" and earns even more XP. Your RA does not approve.',
+        'Campus is big. Your legs are tired. Luckily there are Lime scooters parked all over campus. Walk up to one and press E to hop on, and E again to step off. Cannot find one? Press L (or tap the scooter button) and a Lime rolls right up to you.\n\nRiding a Lime earns XP. Riding a Lime straight across a lawn is called "cutting through campus" and earns even more XP. Your RA does not approve.',
         'Other ways to get around: Shuttle-UM buses, bikes, and walking very fast while pretending you are not late.\n\nSprint with Shift (or the run button). It does not make you any less late, but it feels like it does.',
       ],
       quiz: { q: 'What does "cutting through campus" mean in this game?', a: ['Taking a shortcut through a building', 'Riding a Lime across a lawn', 'Skipping class', 'Taking the shuttle'], right: 1 },
