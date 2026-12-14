@@ -68,13 +68,16 @@ export function planMall(data, heightAt) {
 }
 
 // After buildings exist (the terrace needs McKeldin's pad height and entrance edge).
-export function planTerrace(plan, rec) {
+export function planTerrace(plan, rec, heightAt0) {
   if (!plan || !rec) return;
   const e = facingEdge(rec, [plan.sundial[0], plan.fz], 14);
   if (!e) return;
   const ux = (e.b[0] - e.a[0]) / e.L, uz = (e.b[1] - e.a[1]) / e.L;
   const at = (s, t) => [e.m[0] + ux * s + e.n[0] * t, e.m[1] + uz * s + e.n[1] * t];
-  plan.terrace = { e, ux, uz, at, y: rec.base, depth: 20, width: 34 };
+  const D = 3.6, W = Math.min(e.L * 0.95, 15.5), y = rec.base;
+  const lawnY = heightAt0(...at(0, D + 18.5)), drop = Math.max(1.6, y - lawnY), midY = y - drop * 0.5;
+  // zones measured outward from the portico front (D): landing, centre stair, middle landing, front wall / end stairs
+  plan.terrace = { e, ux, uz, at, y, D, W, depth: D + 17, width: 46, zones: { midY, lawnY: y - drop, half: 23 } };
 }
 
 // Ground paint additions: the brick and concrete surfaces, replacing the OSM fountain's water rectangle.
@@ -93,8 +96,33 @@ export function groundAreas(data, plan) {
 export function terraceAreas(data, plan) {
   const T = plan?.terrace; if (!T) return;
   const { at, width, depth } = T, ring = [];
-  for (const [s, t] of [[-width / 2, 0], [width / 2, 0], [width / 2, depth], [-width / 2, depth]]) ring.push(...at(s, t));
+  for (const [s, t] of [[-width / 2, 0], [width / 2, 0], [width / 2, depth + 1], [-width / 2, depth + 1]]) ring.push(...at(s, t));
   data.areas.push({ k: 'brick', rings: [ring] });
+}
+
+// The walks that run along both long sides of the Mall under the trees: replace OSM's curvy pieces with one wide,
+// straight walk per side (Ehsan's direction).
+export function straightenMallWalks(data, plan) {
+  const mall = data.areas.find(a => a.name && NAMES.mall.test(a.name));
+  if (!plan || !mall) return;
+  const m = mall.rings[0]; let zN = Infinity, zS = -Infinity;
+  for (let i = 1; i < m.length; i += 2) { zN = Math.min(zN, m[i]); zS = Math.max(zS, m[i]); }
+  // the long edges sit at the Mall's north and south extremes; use the median of the near-extreme vertices
+  const zs = []; for (let i = 1; i < m.length; i += 2) zs.push(m[i]);
+  const north = zs.filter(z => z < zN + 8), south = zs.filter(z => z > zS - 8);
+  const edgeN = north.reduce((a, b) => a + b) / north.length, edgeS = south.reduce((a, b) => a + b) / south.length;
+  const x0 = plan.mallX0 + 32, x1 = plan.mallX1 - 3;
+  data.paths = data.paths.filter(p => {
+    if (p.k !== 'path') return true;
+    const q = p.p; let ew = 0, len = 0, zsum = 0, n = 0, xmin = Infinity, xmax = -Infinity;
+    for (let k = 0; k + 3 < q.length; k += 2) { const dx = q[k + 2] - q[k], dz = q[k + 3] - q[k + 1], l = Math.hypot(dx, dz); len += l; if (Math.abs(dx) > 2 * Math.abs(dz)) ew += l; }
+    for (let k = 0; k < q.length; k += 2) { zsum += q[k + 1]; n++; xmin = Math.min(xmin, q[k]); xmax = Math.max(xmax, q[k]); }
+    const zm = zsum / n;
+    const along = (zm > edgeN - 22 && zm < edgeN + 4) || (zm > edgeS - 14 && zm < edgeS + 4);
+    return !(ew > 0.6 * len && len > 15 && along && xmin > plan.mallX0 + 10 && xmax < plan.mallX1 + 15);
+  });
+  plan.walkN = edgeN - 6.5; plan.walkS = edgeS + 6.5;
+  for (const z of [plan.walkN, plan.walkS]) data.paths.push({ k: 'path', w: 5, p: [x0, z, (x0 + x1) / 2, z, x1, z] });
 }
 
 // The walkable surface: raised walks and the terrace sit above the raw terrain.
@@ -125,11 +153,14 @@ export function surface(plan, heightAt) {
     }
     const T = plan.terrace;
     if (T) {
-      const dx = x - T.e.m[0], dz = z - T.e.m[1], s = dx * T.ux + dz * T.uz, t = dx * T.e.n[0] + dz * T.e.n[1];
-      if (Math.abs(s) <= T.width / 2 && t >= 0 && t <= T.depth) {
-        const steps = T.depth - 5; // the last 5 m step down to the lawn
-        if (t < steps) return Math.max(g, T.y);
-        return Math.max(g, T.y + (heightAt(...T.at(0, T.depth + 1)) - T.y) * (t - steps) / 5);
+      const dx = x - T.e.m[0], dz = z - T.e.m[1], s = dx * T.ux + dz * T.uz, t = dx * T.e.n[0] + dz * T.e.n[1] - T.D;
+      const { midY, lawnY, half } = T.zones, as = Math.abs(s), doorY = T.y;
+      if (as <= half && t >= -T.D && t <= 17.2) {
+        if (t < 3) return Math.max(g, doorY);                                             // door landing (and under the portico)
+        if (t < 7) return as < 6.3 ? doorY - (doorY - midY) * Math.min(1, (t - 3) / 4) : Math.max(g, doorY); // centre stair; upper level
+        if (t < 13) return Math.max(g, midY);                                             // middle landing
+        if (as < 12.6) return Math.max(g, t < 16 ? midY + 0.75 : g);                      // the low front wall's top
+        return Math.max(g, midY - (midY - lawnY) * Math.min(1, (t - 13) / 4));            // end stairs to the lawn
       }
     }
     return g;
@@ -149,7 +180,7 @@ export function mallTrees(data, plan) {
     for (let t = 5; t < L - 4; t += 8 + rnd() * 3) {
       const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L;
       if (x < plan.mallX0 + 30) continue;                                                          // keep McKeldin's view open
-      for (const off of [3 + rnd() * 1.5, 9 + rnd() * 2, 16 + rnd() * 3]) out.push([x + (rnd() - 0.5) * 3, z + out1 * off, 0, 2.0 + rnd() * 0.6]);
+      for (const off of [1.8 + rnd() * 1.2, 10.8 + rnd() * 1.5, 16.5 + rnd() * 3]) out.push([x + (rnd() - 0.5) * 3, z + out1 * off, 0, 2.0 + rnd() * 0.6]);
     }
   }
   return out;

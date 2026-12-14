@@ -163,12 +163,14 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
     rec.style = sty;
     const wc = new THREE.Color(sty.wall || palette.wall), whsl = {}; wc.getHSL(whsl);
     const wall = new THREE.Color().setHSL(whsl.h + (hash(b.id + 'h') - 0.5) * 0.02, whsl.s, whsl.l + (j - 0.5) * 2 * palette.wallJitter).toArray();
-    B.win = [sty.win ?? 0, sty.tex ?? 0, sty.glassy ?? 0, 0];
+    B.win = [sty.win ?? 0, sty.tex ?? 0, 0, 0]; // z, w: stone base height and white band height, set below once floors are known
     // facade grammar: floor height from levels, window size and rhythm varied per building
     const small = SMALL.has(b.kind), fh = b.lv ? Math.min(5, Math.max(2.8, (b.h - 1.5) / b.lv)) : small ? 2.9 : 3.8;
     const modern = sty.win === 1;
     const ww = modern ? 2.4 + hash(b.id + 'w') * 1.2 : small ? 1.0 : 1.05 + hash(b.id + 'w') * 0.3;
     const style = [fh, ww, modern ? ww + 0.25 : ww + (small ? 1.8 : 1.5 + hash(b.id + 'b') * 0.9), 0];
+    if (sty.stoneFloors) B.win[2] = sty.stoneFloors * fh - 0.1;      // a cream stone ground storey
+    if (sty.bandFloor) B.win[3] = sty.bandFloor * fh - 0.55;          // a white band (entablature line) above this floor
 
     const roofShape = b.roof || sty.pitch || null, A = area(outer);
     const box = roofShape ? obb(outer) : null;
@@ -246,6 +248,13 @@ function buildingMaterial() {
             col *= 0.97 + 0.06 * h21(floor(vec2(u, v) * 1.5)) * detail;     // stone / panel variation
           }
           col = mix(col, uBase, 1.0 - smoothstep(0.75 - fw, 0.75 + fw, v)); // water table
+          float stoneH = vWin.z, bandH = vWin.w;
+          if (stoneH > 0.0 && v < stoneH) {                                // rusticated stone ground storey
+            vec2 sc = vec2(u / 1.3, v / 0.62); sc.x += 0.5 * mod(floor(sc.y), 2.0); vec2 sf = fract(sc);
+            float joint = max(1.0 - smoothstep(0.0, 0.05 + fw, min(sf.y, 1.0 - sf.y) * 0.62), 1.0 - smoothstep(0.0, 0.03 + fw, min(sf.x, 1.0 - sf.x) * 1.3));
+            col = mix(vec3(0.80, 0.76, 0.68) * (0.95 + 0.08 * h21(floor(sc))), vec3(0.62, 0.58, 0.52), joint * detail * 0.8);
+          }
+          if (bandH > 0.0) col = mix(col, uTrim, step(bandH, v) * step(v, bandH + 0.95));
           if (kind < 1.5) {
             col = mix(col, uTrim, smoothstep(top - 0.6 - fw, top - 0.6 + fw, v)); // cornice band
             float fh = vStyle.x, ww = vStyle.y, bay = vStyle.z, span = vStyle.w;

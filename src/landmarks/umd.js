@@ -17,6 +17,7 @@ export const NAMES = {
   stamp: /Stamp Student Union|Stamp/i,
   armory: /Armory/i,
   admin: /Administration Building/i,
+  jimenez: /Jimenez/i,
   chapel: /Memorial Chapel/i,
 };
 
@@ -33,8 +34,20 @@ export function findPlaces(data, records) {
 export const centre = r => { const o = r.rings[0]; let x = 0, z = 0; for (const p of o) { x += p[0]; z += p[1]; } return [x / o.length, z / o.length]; };
 
 // the footprint edge that faces a target point best (long enough for a portico)
+function mergeCollinear(r, tol = 0.35) {
+  let out = r.slice(), changed = true;
+  while (changed && out.length > 4) {
+    changed = false;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i - 1 + out.length) % out.length], b = out[i], c = out[(i + 1) % out.length];
+      const a1 = Math.atan2(b[1] - a[1], b[0] - a[0]), a2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
+      if (Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1))) < tol) { out.splice(i, 1); changed = true; break; }
+    }
+  }
+  return out;
+}
 export function facingEdge(rec, target, minLen = 10) {
-  const o = rec.rings[0], c = centre(rec); let best = null;
+  const o = mergeCollinear(rec.rings[0]), c = centre(rec); let best = null;
   for (let i = 0; i < o.length; i++) {
     const a = o[i], b = o[(i + 1) % o.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (L < minLen) continue;
@@ -59,7 +72,7 @@ export function buildUMD({ data, records, heightAt }) {
     if (!rec) return null;
     const e = facingEdge(rec, target, 14); if (!e) return null;
     const H = height || Math.min(rec.h * 0.72, 11), W = width || Math.min(e.L * 0.85, cols * 3.2), D = 4.2, y0 = rec.base;
-    const ux = (e.b[0] - e.a[0]) / e.L, uz = (e.b[1] - e.a[1]) / e.L, ang = Math.atan2(-uz, ux);
+    const ux = (e.b[0] - e.a[0]) / e.L, uz = (e.b[1] - e.a[1]) / e.L, ang = Math.atan2(uz, -ux); // local +z faces out
     const place = g => g.rotateY(ang).translate(e.m[0] + e.n[0] * (D / 2 + 0.05), y0, e.m[1] + e.n[1] * (D / 2 + 0.05));
     // steps and podium
     for (let k = 0; k < 4; k++) push(place(new THREE.BoxGeometry(W + 2 - k * 0.3, 0.22, D + 2.4 - k * 0.6).translate(0, -0.6 + k * 0.22, k * -0.3 + 0.9)), step);
@@ -134,67 +147,141 @@ export function buildUMD({ data, records, heightAt }) {
     return { x, z, y: y0, yaw, nose: nose.toArray(), top: y0 + top };
   }
 
-  // McKeldin's entrance (photos): a rusticated cream stone ground storey with three arched doors, six tall columns
-  // standing on it through two storeys, an entablature and a pediment with a round window.
-  function mckeldinPortico(rec, T) {
-    const { e, ux, uz } = T, ang = Math.atan2(-uz, ux), y0 = rec.base;
-    const W = Math.min(e.L * 0.95, 15.5), D = 3.6, baseH = 5.0, colTop = 14.2, stone = '#ddd3bf', white = '#f2ece0', dark = '#2a2826';
-    const place = g => g.rotateY(ang).translate(e.m[0] + e.n[0] * (D / 2), y0, e.m[1] + e.n[1] * (D / 2));
-    // rusticated base: stacked courses with slightly varied tone
-    for (let k = 0; k < 6; k++) push(place(new THREE.BoxGeometry(W + 1.2, baseH / 6 - 0.04, D + 0.2).translate(0, k * baseH / 6 + baseH / 12, 0)), k % 2 ? stone : '#d4c9b3');
-    // three arched doorways on the front face (dark glass with a cream arch surround)
-    for (const sx of [-W * 0.3, 0, W * 0.3]) {
-      const sh = new THREE.Shape(); const r = 1.15, h = 2.3;
-      sh.moveTo(-r, 0); sh.lineTo(-r, h); sh.absarc(0, h, r, Math.PI, 0, true); sh.lineTo(r, 0); sh.closePath();
-      push(place(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false, curveSegments: 10 }).translate(sx, 0.05, D / 2 + 0.1)), dark);
-      push(place(new THREE.BoxGeometry(0.45, 0.5, 0.12).translate(sx, h + r + 0.15, D / 2 + 0.12)), white);     // keystone
-    }
-    push(place(new THREE.BoxGeometry(W + 1.6, 0.35, D + 0.6).translate(0, baseH + 0.17, 0.1)), white);         // balcony slab
-    for (let k = 0; k < 6; k++) {
-      const x = -W / 2 + 0.7 + k * (W - 1.4) / 5, z = D / 2 - 0.6;
-      push(place(new THREE.CylinderGeometry(0.42, 0.48, colTop - baseH - 1.0, 14).translate(x, baseH + 0.35 + (colTop - baseH - 1.0) / 2, z)), white);
-      push(place(new THREE.BoxGeometry(1.1, 0.5, 1.1).translate(x, colTop - 0.4, z)), white);                  // capital
-      push(place(new THREE.BoxGeometry(1.0, 0.25, 1.0).translate(x, baseH + 0.47, z)), white);                 // base
-    }
-    push(place(new THREE.BoxGeometry(W + 1.2, 1.1, D + 0.5).translate(0, colTop + 0.4, 0.05)), white);         // entablature
-    push(place(new THREE.BoxGeometry(W + 1.6, 0.3, D + 0.9).translate(0, colTop + 1.05, 0.15)), white);        // cornice
-    const ph = Math.min(3.6, W * 0.2), tri = new THREE.Shape();
-    tri.moveTo(-W / 2 - 0.6, 0); tri.lineTo(W / 2 + 0.6, 0); tri.lineTo(0, ph); tri.closePath();
-    push(place(new THREE.ExtrudeGeometry(tri, { depth: D + 0.5, bevelEnabled: false }).translate(0, colTop + 1.2, -D / 2 - 0.2)), white);
-    push(place(new THREE.CylinderGeometry(0.55, 0.55, 0.1, 16).rotateX(Math.PI / 2).translate(0, colTop + 1.2 + ph * 0.42, D / 2 + 0.33)), '#5a5550'); // oculus
-    // balcony railing between the columns
-    push(place(new THREE.BoxGeometry(W - 0.6, 0.06, 0.06).translate(0, baseH + 1.3, D / 2 - 1.3)), '#1f1f1f');
+  // Lettering (an inscription in a frieze, on Testudo's pedestal): a small unlit plane with canvas text.
+  const texts = [];
+  function lettering(text, w, h, x, y, z, yaw, color = '#3a3530') {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = Math.max(32, Math.round(1024 * h / w));
+    const g = c.getContext('2d'); g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `${Math.round(c.height * 0.72)}px Georgia, 'Times New Roman', serif`;
+    const spaced = text.split('').join(String.fromCharCode(8202));
+    g.fillText(spaced, c.width / 2, c.height * 0.55, c.width * 0.96);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, color: '#c9c0b0' }));
+    m.position.set(x, y, z); m.rotation.y = yaw; m.renderOrder = 2; texts.push(m);
   }
 
-  // The brick terrace in front of McKeldin: low brick walls with planters either side, broad steps down to the lawn.
+  // A Georgian entrance portico, from the photos of McKeldin and Jimenez: a rusticated cream stone ground storey
+  // with arched doorways (dark double doors in each), tall white columns standing on it with a balcony railing
+  // between them, an entablature carrying an inscription, and a pediment (McKeldin's has a round window).
+  function grandPortico(rec, e, o) {
+    const { cols, W, D, baseH, colTop, ped, arches = 3, text, oculus = false, backCols = true, archR = 1.1 } = o;
+    const ux = (e.b[0] - e.a[0]) / e.L, uz = (e.b[1] - e.a[1]) / e.L, ang = Math.atan2(uz, -ux), y0 = rec.base; // local +z faces out
+    const stone = '#ddd3bf', stone2 = '#d2c7b1', white = '#f2ece0', dark = '#252321', doorC = '#3b3631';
+    const place = g => g.rotateY(ang).translate(e.m[0] + e.n[0] * (D / 2), y0, e.m[1] + e.n[1] * (D / 2));
+    const courses = Math.max(4, Math.round(baseH / 0.62));
+    for (let k = 0; k < courses; k++) push(place(new THREE.BoxGeometry(W + 0.8, baseH / courses - 0.03, D + 0.1).translate(0, k * baseH / courses + baseH / courses / 2, 0)), k % 2 ? stone : stone2);
+    const gap = W / (arches + 1);
+    for (let a = 0; a < arches; a++) {
+      const sx = -W / 2 + gap * (a + 1), h = Math.min(baseH * 0.48, 2.6), r = archR;
+      const sh = new THREE.Shape(); sh.moveTo(-r, 0); sh.lineTo(-r, h); sh.absarc(0, h, r, Math.PI, 0, true); sh.lineTo(r, 0); sh.closePath();
+      push(place(new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false, curveSegments: 10 }).translate(sx, 0.02, D / 2 + 0.06)), dark);
+      for (const d of [-1, 1]) push(place(new THREE.BoxGeometry(r * 0.9, h * 0.95, 0.06).translate(sx + d * r * 0.47, h * 0.48, D / 2 + 0.1)), doorC); // double doors
+      push(place(new THREE.BoxGeometry(0.06, h * 0.95, 0.08).translate(sx, h * 0.48, D / 2 + 0.12)), '#1a1816');
+      push(place(new THREE.BoxGeometry(0.42, 0.5, 0.14).translate(sx, h + r + 0.12, D / 2 + 0.1)), white);              // keystone
+      const surround = new THREE.Shape(); surround.moveTo(-r - 0.25, 0); surround.lineTo(-r - 0.25, h); surround.absarc(0, h, r + 0.25, Math.PI, 0, true); surround.lineTo(r + 0.25, 0); surround.lineTo(r, 0); surround.lineTo(r, h); surround.absarc(0, h, r, 0, Math.PI, false); surround.lineTo(-r, 0); surround.closePath();
+      push(place(new THREE.ExtrudeGeometry(surround, { depth: 0.06, bevelEnabled: false, curveSegments: 10 }).translate(sx, 0.02, D / 2 + 0.07)), white);
+    }
+    push(place(new THREE.BoxGeometry(W + 1.2, 0.3, D + 0.5).translate(0, baseH + 0.15, 0.1)), white);                  // balcony floor
+    const colH = colTop - baseH - 0.6, xs = Array.from({ length: cols }, (_, k) => -W / 2 + 0.75 + k * (W - 1.5) / (cols - 1));
+    const colAt = (x, z) => {
+      push(place(new THREE.CylinderGeometry(0.4, 0.47, colH, 14).translate(x, baseH + 0.3 + colH / 2, z)), white);
+      push(place(new THREE.CylinderGeometry(0.62, 0.42, 0.7, 10).translate(x, colTop - 0.35, z)), white);               // capital
+      push(place(new THREE.BoxGeometry(1.05, 0.22, 1.05).translate(x, colTop, z)), white);
+      push(place(new THREE.BoxGeometry(1.0, 0.3, 1.0).translate(x, baseH + 0.45, z)), white);                            // base
+    };
+    for (const x of xs) colAt(x, D / 2 - 0.6);
+    if (backCols) for (const x of [xs[0], xs[xs.length - 1]]) colAt(x, -D / 2 + 0.9);
+    // balcony railing, and the white door surround with a broken pediment on the wall behind the columns
+    push(place(new THREE.BoxGeometry(W - 1.2, 0.05, 0.05).translate(0, baseH + 1.25, D / 2 - 1.2)), '#1b1b1b');
+    for (let k = 0; k < 14; k++) push(place(new THREE.BoxGeometry(0.03, 0.95, 0.03).translate(-W / 2 + 0.9 + k * (W - 1.8) / 13, baseH + 0.78, D / 2 - 1.2)), '#1b1b1b');
+    push(place(new THREE.BoxGeometry(2.0, 3.4, 0.12).translate(0, baseH + 2.0, -D / 2 + 0.06)), white);
+    push(place(new THREE.BoxGeometry(1.4, 2.7, 0.06).translate(0, baseH + 1.65, -D / 2 + 0.14)), '#4a4540');
+    for (const d of [-1, 1]) push(place(new THREE.BoxGeometry(1.1, 0.25, 0.2).rotateZ(d * 0.45).translate(d * 0.55, baseH + 3.95, -D / 2 + 0.12)), white);
+    // entablature (the band with the inscription), cornice, pediment
+    push(place(new THREE.BoxGeometry(W + 1.0, 1.25, D + 0.4).translate(0, colTop + 0.62, 0.0)), white);
+    push(place(new THREE.BoxGeometry(W + 1.5, 0.3, D + 0.8).translate(0, colTop + 1.4, 0.15)), white);
+    if (text) { const [px, pz] = [e.m[0] + e.n[0] * (D + 0.23), e.m[1] + e.n[1] * (D + 0.23)]; lettering(text, Math.min(W * 0.62, 9.5), 0.55, px, y0 + colTop + 0.62, pz, Math.atan2(e.n[0], e.n[1])); }
+    const tri = new THREE.Shape(); tri.moveTo(-W / 2 - 0.6, 0); tri.lineTo(W / 2 + 0.6, 0); tri.lineTo(0, ped); tri.closePath();
+    push(place(new THREE.ExtrudeGeometry(tri, { depth: D + 0.6, bevelEnabled: false }).translate(0, colTop + 1.55, -D / 2 - 0.15)), white);
+    const rake = new THREE.Shape(); rake.moveTo(-W / 2 - 0.9, -0.1); rake.lineTo(W / 2 + 0.9, -0.1); rake.lineTo(0, ped + 0.35); rake.closePath();
+    push(place(new THREE.ExtrudeGeometry(rake, { depth: 0.3, bevelEnabled: false }).translate(0, colTop + 1.55, D / 2 + 0.2)), '#e9e2d4');
+    const roofT = new THREE.Shape(); roofT.moveTo(-W / 2 - 0.9, 0); roofT.lineTo(W / 2 + 0.9, 0); roofT.lineTo(0, ped + 0.45); roofT.closePath();
+    push(place(new THREE.ExtrudeGeometry(roofT, { depth: D + 0.9, bevelEnabled: false }).translate(0, colTop + 1.62, -D / 2 - 0.3).scale(1, 1, 1)), '#4a4744');
+    if (oculus) {
+      push(place(new THREE.TorusGeometry(0.62, 0.1, 6, 20).translate(0, colTop + 1.55 + ped * 0.42, D / 2 + 0.52)), white);
+      push(place(new THREE.CircleGeometry(0.6, 20).translate(0, colTop + 1.55 + ped * 0.42, D / 2 + 0.5)), '#2f3a40');
+    }
+    return { ang, place };
+  }
+
+  // McKeldin's terrace (photo): from the doors, a short upper landing, a broad central stair between brick walls
+  // down to a middle landing with benches, a low brick front wall with stone piers in the centre, and wide stairs
+  // down to the lawn at both ends. Hedges along the building. Its walkable surface is in mallplan.surface().
   function mckeldinTerrace(T) {
-    const { at, ux, uz, e, y, width, depth } = T, ang = Math.atan2(-uz, ux), brick = '#9a4a36', cap = '#ddd3bf';
-    const placeAt = (g, s, t, yy) => { const [px, pz] = at(s, t); return g.rotateY(ang).translate(px, yy, pz); };
-    const lawnY = heightAt(...at(0, depth + 1)), drop = Math.max(0, y - lawnY);
-    // the raised brick floor, then broad steps down to the lawn over the last 5 m
-    const H = drop + 0.6;
-    push(placeAt(new THREE.BoxGeometry(width, H, depth - 5).translate(0, -H / 2, 0), 0, (depth - 5) / 2, y), '#a4563f');
-    const nSteps = Math.max(2, Math.round(drop / 0.17));
-    for (let k = 0; k < nSteps; k++) {
-      const t = depth - 5 + (k + 0.5) * 5 / nSteps, top = y - (k + 1) * drop / (nSteps + 1);
-      push(placeAt(new THREE.BoxGeometry(width * 0.42, H, 5 / nSteps + 0.02).translate(0, -H / 2, 0), 0, t, top), '#d6ccb9');
-    }
-    // retaining walls and planter boxes either side of the steps
-    for (const sd of [-1, 1]) {
-      for (const [s, t, w, d, h] of [[sd * width * 0.32, depth - 2.5, width * 0.22, 5, drop + 0.7], [sd * width * 0.5, depth / 2, 0.6, depth, drop + 0.6]]) {
-        push(placeAt(new THREE.BoxGeometry(w, h, d).translate(0, -drop + h / 2 - 0.2, 0), s, t, y), brick);
-        push(placeAt(new THREE.BoxGeometry(w + 0.2, 0.12, d + 0.2).translate(0, -drop + h - 0.14, 0), s, t, y), cap);
-      }
-      // shrubs in the planters
-      for (let k = 0; k < 4; k++) push(placeAt(new THREE.IcosahedronGeometry(0.75, 0).translate(0, 0.9, 0), sd * width * (0.24 + k * 0.05), depth - 2.5 + (k % 2) * 1.2 - 0.6, y), k % 2 ? '#5d7a3a' : '#8a3a2a');
-    }
-    // lamp posts
-    for (const sd of [-1, 1]) {
-      const [lx, lz] = at(sd * width * 0.42, 6);
-      push(new THREE.CylinderGeometry(0.06, 0.09, 3.6, 6).translate(lx, y + 1.8, lz), '#22252a');
-      push(new THREE.CylinderGeometry(0.18, 0.12, 0.45, 6).translate(lx, y + 3.8, lz), '#f3dfae');
-      push(new THREE.ConeGeometry(0.28, 0.25, 6).translate(lx, y + 4.12, lz), '#22252a');
-    }
+    const { at, ux, uz, y: doorY, D, zones } = T, ang = Math.atan2(-uz, ux), brick = '#9a4a36', cap = '#d9cfbc', stepC = '#d6ccb9', pave = '#a4563f';
+    const { midY, lawnY, half } = zones;
+    const box = (w, h, d, s, t, top, col) => { const [px, pz] = at(s, t); push(new THREE.BoxGeometry(w, h, d).rotateY(ang).translate(px, top - h / 2, pz), col); };
+    const deep = (top) => top - lawnY + 2.5; // blocks run down into the ground
+    // upper landing (door level), both sides full width
+    box(half * 2, deep(doorY), 7, 0, D + 3.5, doorY, pave);
+    // central stair: 8 steps from the door level to the middle landing
+    const n1 = 8; for (let k = 0; k < n1; k++) { const t = D + 3 + (k + 0.5) * 4 / n1, top = doorY - (k + 1) * (doorY - midY) / (n1 + 0.0001);
+      box(12.6, deep(top), 4 / n1 + 0.02, 0, t, top, stepC); }
+    // brick cheek walls either side of the central stair, with stone caps
+    for (const sd of [-1, 1]) { box(0.7, deep(doorY + 0.55), 4.4, sd * 6.7, D + 5, doorY + 0.55, brick); box(0.86, 0.14, 4.6, sd * 6.7, D + 5, doorY + 0.62, cap); }
+    // the upper level's front wall (both sides of the stair) with caps
+    for (const sd of [-1, 1]) { box(half - 7, deep(doorY + 0.5), 0.6, sd * (7 + (half - 7) / 2), D + 7, doorY + 0.5, brick); box(half - 7 + 0.2, 0.14, 0.76, sd * (7 + (half - 7) / 2), D + 7, doorY + 0.57, cap); }
+    // middle landing
+    box(half * 2, deep(midY), 6, 0, D + 10, midY, pave);
+    // the low front wall in the centre, protruding toward the lawn, with stone piers at its corners
+    box(24, deep(midY + 0.75), 3.2, 0, D + 14.4, midY + 0.75, brick);
+    box(24.2, 0.15, 3.4, 0, D + 14.4, midY + 0.82, cap);
+    for (const s of [-12, -8, 8, 12]) { box(1.3, deep(midY + 1.05), 1.3, s, D + 15.4, midY + 1.05, brick); box(1.5, 0.16, 1.5, s, D + 15.4, midY + 1.13, cap); }
+    // wide stairs down to the lawn at both ends
+    const n2 = Math.max(4, Math.round((midY - lawnY) / 0.17));
+    for (const sd of [-1, 1]) for (let k = 0; k < n2; k++) { const t = D + 13 + (k + 0.5) * 4 / n2, top = midY - (k + 1) * (midY - lawnY) / n2;
+      box(half - 12.5, deep(top), 4 / n2 + 0.02, sd * (12.5 + (half - 12.5) / 2), t, top, stepC); }
+    // hedges along the building on the upper level, and benches on the middle landing
+    for (const sd of [-1, 1]) for (let k = 0; k < 5; k++) { const [hx, hz] = at(sd * (9 + k * 2.4), D + 1.2); push(new THREE.BoxGeometry(2.5, 1.0, 1.4).rotateY(ang).translate(hx, doorY + 0.5, hz), '#3f5a2e'); }
+    for (const s of [-3.5, 3.5]) { const [bx, bz] = at(s, D + 9); bench(bx, bz, ang + Math.PI, midY); }
+    for (const sd of [-1, 1]) { const [lx, lz] = at(sd * 8.5, D + 8.5);
+      push(new THREE.CylinderGeometry(0.06, 0.09, 3.6, 6).translate(lx, midY + 1.8, lz), '#22252a');
+      push(new THREE.CylinderGeometry(0.18, 0.12, 0.45, 6).translate(lx, midY + 3.8, lz), '#f3dfae');
+      push(new THREE.ConeGeometry(0.28, 0.25, 6).translate(lx, midY + 4.12, lz), '#22252a'); }
+  }
+
+  // Jimenez Hall's front (photo): four columns on an arched stone base, its name in the frieze, dormers on the
+  // slate roof, and a broad stair with black railings down to the walk.
+  function jimenez(rec, target) {
+    if (!rec) return;
+    const e = facingEdge(rec, target, 9); if (!e) return;
+    const W = Math.min(e.L * 0.95, 12), fh = (rec.h - 1.5) / 3;
+    grandPortico(rec, e, { cols: 4, W, D: 3.0, baseH: fh, colTop: rec.h - 1.9, ped: Math.min(3.6, W * 0.26), arches: 3, text: 'JUAN RAMÓN JIMÉNEZ HALL', backCols: true, archR: 0.95 });
+    const ux = (e.b[0] - e.a[0]) / e.L, uz = (e.b[1] - e.a[1]) / e.L, ang = Math.atan2(-uz, ux);
+    const at = (s, t) => [e.m[0] + ux * s + e.n[0] * t, e.m[1] + uz * s + e.n[1] * t];
+    const y0 = rec.base, ground = heightAt(...at(0, 9)), drop = Math.max(0.6, y0 - ground), n = Math.max(4, Math.round(drop / 0.17));
+    for (let k = 0; k < n; k++) { const [px, pz] = at(0, 3.2 + (k + 0.5) * 5 / n), top = y0 - (k + 1) * drop / (n + 1), h = top - ground + 1.5;
+      push(new THREE.BoxGeometry(W * 0.85, h, 5 / n + 0.02).rotateY(ang).translate(px, top - h / 2, pz), '#d6ccb9'); }
+    for (const s of [-W * 0.18, W * 0.18, -W * 0.43, W * 0.43]) for (let k = 0; k < 2; k++) {   // black railings
+      const [p0x, p0z] = at(s, 3.2), [p1x, p1z] = at(s, 8.2), L = Math.hypot(p1x - p0x, p1z - p0z);
+      const g = new THREE.BoxGeometry(0.05, 0.05, L); g.rotateX(Math.atan2(drop, L)); push(g.rotateY(ang + Math.PI).translate((p0x + p1x) / 2, y0 - drop / 2 + 0.95 - k * 0.45, (p0z + p1z) / 2), '#141414'); }
+    // dormers along the front roof slope
+    const box = obbOf(rec.rings[0]);
+    if (box) { const [cx, cz, bux, buz, Lb, Wb] = box;
+      for (let k = 0; k < 6; k++) { const s = -Lb / 2 + Lb * (k + 0.5) / 6; if (Math.abs(s) < W * 0.7) continue;
+        const sd = (e.n[0] * -buz + e.n[1] * bux) > 0 ? 1 : -1, t = sd * (Wb / 2 - 1.2), px = cx + bux * s - buz * t, pz = cz + buz * s + bux * t, yy = rec.top + 0.4, a2 = Math.atan2(-buz, bux);
+        push(new THREE.BoxGeometry(1.5, 1.8, 2.0).rotateY(a2).translate(px, yy + 0.9, pz), '#f2ece0');
+        push(new THREE.BoxGeometry(0.9, 1.1, 0.05).rotateY(a2).translate(px + -buz * sd * 1.02, yy + 0.95, pz + bux * sd * 1.02), '#3c4a52');
+        const tri = new THREE.Shape(); tri.moveTo(-0.95, 0); tri.lineTo(0.95, 0); tri.lineTo(0, 0.8); tri.closePath();
+        push(new THREE.ExtrudeGeometry(tri, { depth: 2.2, bevelEnabled: false }).translate(0, 0, -1.1).rotateY(a2).translate(px, yy + 1.8, pz), '#4a4744'); } }
+  }
+  function obbOf(r) {
+    let best = null;
+    for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.5) continue;
+      const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L; let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity;
+      for (const p of r) { const s = p[0] * ux + p[1] * uz, t = -p[0] * uz + p[1] * ux; s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+      if (!best || (s1 - s0) * (t1 - t0) < best.A) best = { A: (s1 - s0) * (t1 - t0), ux, uz, s: (s0 + s1) / 2, t: (t0 + t1) / 2, L: s1 - s0, W: t1 - t0 }; }
+    if (!best) return null; const { ux, uz, s, t } = best; return [s * ux - t * uz, s * uz + t * ux, ux, uz, best.L, best.W];
   }
 
   // A black metal bench (slatted seat, back, end frames), facing +z before rotation.
@@ -208,14 +295,17 @@ export function buildUMD({ data, records, heightAt }) {
   // ---- place it all
   const plan = data.mallPlan, T = plan?.terrace;
   if (T && place.mckeldin) {
-    mckeldinPortico(place.mckeldin, T);
+    const rec = place.mckeldin, fh = (rec.h - 1.5) / 4;
+    grandPortico(rec, T.e, { cols: 6, W: T.W, D: T.D, baseH: fh, colTop: 3 * fh - 0.55, ped: Math.min(5.2, T.W * 0.32), arches: 3, text: 'McKELDIN LIBRARY', oculus: true });
     mckeldinTerrace(T);
-    const [tx, tz] = T.at(-2.6, 7.5);
-    out.testudo = testudo(tx, tz, Math.atan2(T.e.n[0], T.e.n[1]) + Math.PI, T.y); // facing out over the Mall
+    const [tx, tz] = T.at(0, T.D + 2.2);  // centred on the doors
+    out.testudo = testudo(tx, tz, Math.atan2(T.e.n[0], T.e.n[1]) + Math.PI, T.y);
+    const [lx, lz] = T.at(0, T.D + 2.2 + 0.66); lettering('TESTUDO', 1.0, 0.18, lx, T.y + 1.16, lz, Math.atan2(T.e.n[0], T.e.n[1]), '#6e6656');
   } else {
     const m = portico(place.mckeldin, place.mallCenter, { cols: 6 });
     if (m) out.testudo = testudo(m.front[0] + m.edge.n[0] * 10, m.front[1] + m.edge.n[1] * 10, Math.atan2(m.edge.n[0], m.edge.n[1]) + Math.PI);
   }
+  if (place.jimenez) { const [jx, jz] = centre(place.jimenez); jimenez(place.jimenez, [jx, plan ? plan.fz : jz + 100]); } // its entrance faces the Mall, square to McKeldin
   portico(place.hjp, place.mallCenter, { cols: 4 });
   portico(place.admin, plan ? [plan.sundial[0], plan.fz] : place.mallCenter, { cols: 6 });
   cupola(place.admin, 3.2);
@@ -332,6 +422,7 @@ export function buildUMD({ data, records, heightAt }) {
   }
   mesh.name = 'umd-landmarks';
   out.mesh = mesh;
+  out.texts = texts;
   out.triangles = mesh.geometry.attributes.position.count / 3;
   return out;
 }

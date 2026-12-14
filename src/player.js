@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, solidMaterial, paint } from './look.js';
 import { inside, closest } from './geom.js';
 
-const R = 0.35, WALK = 4.2, SPRINT = 8, SCOOT = 11.5, STRIDE = 1.5, DIST = 4.6, EYE = 1.55;
+const R = 0.35, WALK = 4.2, SPRINT = 8, SCOOT = 11.5, TURBO = 21, STRIDE = 1.5, DIST = 4.6, EYE = 1.55;
 
 export const input = { x: 0, y: 0, sprint: false, jump: false, lookX: 0, lookY: 0, frozen: false, keys: new Set() };
 
@@ -54,6 +54,14 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
   legs.forEach((l, i) => l.position.set(i ? 0.11 : -0.11, 0.82, 0));
   arms.forEach((a, i) => a.position.set(i ? 0.33 : -0.33, 1.42, 0));
   const scooter = scooterMesh(mat); scooter.visible = false;
+  // turbo flames: two flickering cones out of the back of the deck, drawn additively (no shadow)
+  const flameMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uT: { value: 0 } },
+    vertexShader: 'uniform float uT; varying float vY; void main(){ vY = uv.y; vec3 p = position; p.x += sin(uT * 40.0 + p.y * 9.0) * 0.03 * (1.0 - uv.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+    fragmentShader: 'varying float vY; void main(){ vec3 c = mix(vec3(1.0, 0.95, 0.6), vec3(1.0, 0.35, 0.05), vY); gl_FragColor = vec4(c * (1.0 - vY * 0.8) * 1.4, 1.0); }' });
+  const flames = new THREE.Group();
+  for (const [x, s2] of [[-0.07, 1.35], [0.07, 1.1], [0, 0.8]]) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.11 * s2, 0.9 * s2, 8, 1, true).rotateX(Math.PI / 2).translate(x, 0.16, 0.48 + 0.45 * s2), flameMat); f.layers.set(1); flames.add(f); }
+  flames.visible = false; scooter.add(flames);
   const figure = new THREE.Group(); figure.add(body, ...legs, ...arms);
   const rig = new THREE.Group(); rig.add(figure, scooter);
 
@@ -110,14 +118,16 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
     if (input.frozen || st.rub > 0) mx = my = 0;
     move.set(0, 0, 0).addScaledVector(fwd, my).addScaledVector(right, mx);
-    st.sprint = !st.riding && (input.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight'));
+    const boost = input.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight');
+    st.sprint = !st.riding && boost;
+    st.turbo = st.riding && boost && !input.frozen;
     if (input.jump && st.ground && !input.frozen) { st.vy = st.riding ? 4 : 5; st.ground = false; }
     input.jump = false;
     const x0 = pos.x, z0 = pos.z;
     const mag = Math.min(1, move.length());
     if (st.riding) { // the scooter keeps momentum and steers smoothly
-      const target = mag > 0.05 ? SCOOT * mag : 0;
-      st.speed += (target - st.speed) * Math.min(1, dt * (target > st.speed ? 1.6 : 2.5));
+      const target = mag > 0.05 ? (st.turbo ? TURBO : SCOOT) * mag : 0;
+      st.speed += (target - st.speed) * Math.min(1, dt * (target > st.speed ? (st.turbo ? 2.6 : 1.6) : 2.5));
       if (mag > 0.05) { const want = Math.atan2(-move.x, -move.z); st.yaw += Math.atan2(Math.sin(want - st.yaw), Math.cos(want - st.yaw)) * Math.min(1, dt * 4); }
       pos.x += -Math.sin(st.yaw) * st.speed * dt; pos.z += -Math.cos(st.yaw) * st.speed * dt;
     } else if (mag > 0.05) {
@@ -140,6 +150,8 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     rig.position.copy(pos);
     rig.rotation.y = st.yaw;
     scooter.visible = st.riding;
+    flames.visible = st.riding && st.turbo && st.speed > 3; flameMat.uniforms.uT.value = performance.now() / 1000;
+    if (flames.visible) flames.scale.setScalar(0.85 + Math.random() * 0.35);
     figure.position.y = st.riding ? 0.17 : (st.ground ? Math.abs(swing) * 0.05 : 0);
     figure.rotation.z = st.riding ? Math.sin(performance.now() / 600) * 0.02 : 0;
     legs.forEach((l, i) => { l.rotation.x = st.riding ? (i ? 0.15 : -0.1) : (i ? swing : -swing) * 0.6; });
@@ -153,14 +165,14 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     // camera: orbit the pivot, pull in when blocked
     const pivot = new THREE.Vector3(pos.x, pos.y + EYE + (st.riding ? 0.17 : 0), pos.z);
     const dir = new THREE.Vector3(Math.sin(st.camYaw) * Math.cos(st.camPitch), -Math.sin(st.camPitch), Math.cos(st.camYaw) * Math.cos(st.camPitch));
-    const want = DIST * (st.riding ? 1.3 : st.sprint ? 1.12 : 1);
+    const want = DIST * (st.riding ? (st.turbo ? 1.5 : 1.3) : st.sprint ? 1.12 : 1);
     let free = want;
     for (let k = 0.3; k <= want; k += 0.25) { const p = pivot.clone().addScaledVector(dir, k); if (solid(p.x, p.y, p.z)) { free = Math.max(0.3, k - 0.3); break; } }
     st.camDist = free < st.camDist ? free : st.camDist + (free - st.camDist) * Math.min(1, dt * 3);
     camera.position.copy(pivot).addScaledVector(dir, st.camDist);
     rig.visible = st.camDist > 1.2;
     camera.lookAt(pivot);
-    const fov = (camera.aspect < 1 ? 75 : 55) + ((st.sprint || st.riding) && moved > 0 ? 5 * Math.min(1, sp / SCOOT) : 0);
+    const fov = (camera.aspect < 1 ? 75 : 55) + ((st.sprint || st.riding) && moved > 0 ? 5 * Math.min(1, sp / SCOOT) + (st.turbo ? 8 * Math.min(1, sp / TURBO) : 0) : 0);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix(); }
   }
 

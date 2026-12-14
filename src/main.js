@@ -10,14 +10,14 @@ import { createPlayer, input } from './player.js';
 import { installDebug } from './debug.js';
 import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
 import { buildUMD } from './landmarks/umd.js';
-import { planMall, planTerrace, groundAreas, terraceAreas, surface, mallTrees, poolAt } from './landmarks/mallplan.js';
+import { planMall, planTerrace, groundAreas, terraceAreas, surface, mallTrees, poolAt, straightenMallWalks } from './landmarks/mallplan.js';
 import { createGame } from './game/game.js';
 import { createLeaves } from './leaves.js';
 import { createMinimap } from './minimap.js';
 import { installTouch } from './touch.js';
 import { createShadows } from './shadows.js';
 import { createNPCs } from './npcs.js';
-import { createSplashes, createEmotes } from './fx.js';
+import { createSplashes, createEmotes, createDebris } from './fx.js';
 import { U } from './look.js';
 import { toPts, inside, area } from './geom.js';
 
@@ -62,7 +62,8 @@ async function main() {
   const plan = planMall(data, heightAt);
   data.mallPlan = plan;
   const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)));
-  planTerrace(plan, buildings.records.find(r => r.id === plan?.mckId));
+  planTerrace(plan, buildings.records.find(r => r.id === plan?.mckId), heightAt);
+  straightenMallWalks(data, plan);
   groundAreas(data, plan); terraceAreas(data, plan);
   const walkAt = surface(plan, heightAt); // the walkable surface: terrain plus raised walks and terraces
 
@@ -74,6 +75,7 @@ async function main() {
   scene.add(buildings.group, landmarks.group, umd.mesh);
   if (umd.jetMesh) scene.add(umd.jetMesh);
   if (umd.waterMesh) scene.add(umd.waterMesh);
+  for (const t of umd.texts || []) { t.layers.set(1); scene.add(t); }
 
   bar(0.8, 'Turning the leaves orange…'); await tick();
   const trees = buildTrees(data, heightAt, buildings, ground, mallTrees(data, plan));
@@ -99,7 +101,7 @@ async function main() {
   player.look(toT, -0.12); player.face(toT);
 
   const npcs = createNPCs({ scene, data, plan, walkAt, ground, buildings, mobile });
-  const splashes = createSplashes(scene), emotes = createEmotes(scene);
+  const splashes = createSplashes(scene), emotes = createEmotes(scene), debris = createDebris(scene);
   const game = createGame({ scene, data, player, heightAt: walkAt, buildings, umd, spawn, npcs, emotes, splashes, poolAt: (x, z) => poolAt(plan, x, z) });
   const minimap = createMinimap(data, field, $('minimap'));
   installTouch(canvas);
@@ -136,6 +138,9 @@ async function main() {
     sky.update(camera.position); trees.update(camera.position);
     leaves.update(dt, clock, camera.position, walkAt);
     npcs.update(dt, player.pos); splashes.update(dt); emotes.update(dt, w => w.head);
+    const ps = player.state;
+    if (ps.turbo && ps.speed > 4 && ps.ground) { const bx = Math.sin(ps.yaw), bz = Math.cos(ps.yaw); debris.kick(player.pos.x + bx * 0.5, player.pos.y + 0.1, player.pos.z + bz * 0.5, bx, bz, 3); }
+    debris.update(dt);
     if (!titleOn) { game.update(dt, clock); place(performance.now()); minimap.draw(player.pos.x, player.pos.z, player.state.camYaw, player.state.yaw, game.markers()); }
     shadowCenter.copy(titleOn ? orbit : player.pos).addScaledVector(sunFlat, 35); // reach toward the sun for long casters
     shadows.update(scene, shadowCenter);

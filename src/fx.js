@@ -72,3 +72,24 @@ export function createEmotes(scene, n = 10) {
   }
   return { show, update };
 }
+
+// Turbo debris: clods of dirt and grass kicked up behind the back wheel, tumbling and falling.
+export function createDebris(scene, max = 220) {
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.05, 0.06), new THREE.MeshBasicMaterial({ color: '#ffffff' }), max);
+  mesh.frustumCulled = false; mesh.layers.set(1); mesh.count = 0; scene.add(mesh);
+  const P = [], m4 = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), c = new THREE.Color();
+  const COLS = ['#5b4532', '#6e5440', '#4a3a2a', '#6f7f3c', '#8a6a48', '#3f3226'];
+  function kick(x, y, z, bx, bz, n = 4) { // bx, bz: backward direction
+    for (let i = 0; i < n && P.length < max; i++) {
+      const sp = 3 + Math.random() * 4, side = (Math.random() - 0.5) * 2.2;
+      P.push({ x, y, z, vx: bx * sp - bz * side, vz: bz * sp + bx * side, vy: 1.5 + Math.random() * 3.5, t: 0, floor: y - 0.05, r: Math.random() * 6, col: COLS[Math.floor(Math.random() * COLS.length)] });
+    }
+  }
+  function update(dt) {
+    for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; p.t += dt; p.vy -= 9.8 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.r += dt * 9;
+      if ((p.y < p.floor && p.vy < 0) || p.t > 1.6) P.splice(i, 1); }
+    P.forEach((p, i) => { m4.compose(v.set(p.x, p.y, p.z), q.setFromEuler(e.set(p.r, p.r * 0.7, 0)), s.setScalar(1 + p.t * 0.3)); mesh.setMatrixAt(i, m4); mesh.setColorAt(i, c.set(p.col)); });
+    mesh.count = P.length; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+  return { kick, update };
+}

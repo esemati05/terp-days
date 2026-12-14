@@ -38,7 +38,8 @@
   #title.hide { opacity: 0; pointer-events: none; }
   #title h1 { margin: 0; font-size: clamp(46px, 8vw, 92px); font-weight: normal; letter-spacing: .01em; line-height: .95; text-shadow: 0 3px 20px rgb(0 0 0 / .35); }
   #title h1 em { color: var(--gold); font-style: italic; }
-  #title .sub { font-size: clamp(16px, 2vw, 21px); font-style: italic; opacity: .9; margin-bottom: 18px; }
+  #title .sub { font-size: clamp(16px, 2vw, 21px); font-style: italic; opacity: .9; }
+  #title .tag { font-size: clamp(12px, 1.3vw, 14px); letter-spacing: .28em; text-transform: uppercase; color: var(--gold); opacity: .95; margin: 2px 0 18px; }
   #title .menu { display: flex; gap: 12px; flex-wrap: wrap; }
   .btn { padding: 11px 26px; border-radius: 999px; border: 0; background: var(--paper); color: var(--ink); font-size: 17px; box-shadow: 0 4px 18px rgb(0 0 0 / .25); }
   .btn.primary { background: var(--red); color: var(--paper); }
@@ -152,7 +153,7 @@
 <div id="toasts" class="hud"></div>
 <div id="levelup" class="hud"><div class="k">You are now a</div><div id="levelup-name"></div></div>
 <div id="prompt" class="hud"></div>
-<div id="hint" class="hud">Click to look · WASD walk · Shift run · Space jump · E interact · L Lime</div>
+<div id="hint" class="hud">Click to look · WASD walk · Shift run (turbo on a Lime) · Space jump · E interact · L Lime</div>
 <div id="buttons" class="hud">
   <button id="btn-lime" title="Summon a Lime (L)">🛴<small>L</small></button>
   <button id="btn-journal" title="Journal (J)">🗒️<small>J</small></button>
@@ -181,15 +182,16 @@
 <div id="journal" class="modal"><div class="card"><button class="close" aria-label="Close">×</button>
   <h2>Journal</h2><p id="journal-level" class="hint"></p>
   <div class="cols"><div><h3>Things to do</h3><ul id="journal-tasks"></ul></div><div><h3>Class standing</h3><ul id="journal-levels"></ul></div></div>
-  <p class="keys">E interact · F offering · L summon a Lime · B textbook · I bag · J journal · Shift run · Space jump · Esc close</p>
+  <p class="keys">E interact · F offering · L summon a Lime · Shift turbo on a Lime · B textbook · I bag · J journal · Shift run · Space jump · Esc close</p>
   <button id="reset">Start over</button>
 </div></div>
 
 <div id="title">
   <h1>Terp <em>Days</em></h1>
   <div class="sub">an autumn afternoon at College Park</div>
+  <div class="tag">for the nonchalant geniuses</div>
   <div class="menu"><button id="play" class="btn primary">Play</button><button id="howbtn" class="btn">How to play</button></div>
-  <div class="how" id="how">Walk the campus in the fall. Rub Testudo's nose, leave him offerings, hop on Lime scooters (riding across the lawns counts as <i>cutting through campus</i>), read your textbook, and pick up things people dropped. Every bit of XP moves you from Freshman toward Señor Senior.<br><br>Computer: WASD to walk, mouse to look, E to interact, F to leave an offering, L to summon a Lime, B textbook, I bag, J journal.<br>Phone: left stick to walk, drag to look, ✋ to interact, 🎁 to make an offering, 🛴 for a Lime.</div>
+  <div class="how" id="how">Walk the campus in the fall. Rub Testudo's nose, leave him offerings, hop on Lime scooters (riding across the lawns counts as <i>cutting through campus</i>), read your textbook, and pick up things people dropped. Every bit of XP moves you from Freshman toward Señor Senior.<br><br>Computer: WASD to walk, mouse to look, E to interact, F to leave an offering, L to summon a Lime (hold Shift on it for turbo), B textbook, I bag, J journal.<br>Phone: left stick to walk, drag to look, ✋ to interact, 🎁 to make an offering, 🛴 for a Lime (🏃 on and stick all the way for turbo).</div>
   <div class="fine">Fan-made and unofficial. Not affiliated with the University of Maryland.<br>Map data © OpenStreetMap contributors</div>
 </div>
 

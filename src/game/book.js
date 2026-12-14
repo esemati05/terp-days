@@ -31,7 +31,7 @@ export const BOOK = {
     {
       title: 'Getting Around',
       pages: [
-        'Campus is big. Your legs are tired. Luckily there are Lime scooters parked all over campus. Walk up to one and press E to hop on, and E again to step off. Cannot find one? Press L (or tap the scooter button) and a Lime rolls right up to you.\n\nRiding a Lime earns XP. Riding a Lime straight across a lawn is called "cutting through campus" and earns even more XP. Your RA does not approve.',
+        'Campus is big. Your legs are tired. Luckily there are Lime scooters parked all over campus. Walk up to one and press E to hop on, and E again to step off. Cannot find one? Press L (or tap the scooter button) and a Lime rolls right up to you. Hold Shift while riding for turbo. Flames are normal. Probably.\n\nRiding a Lime earns XP. Riding a Lime straight across a lawn is called "cutting through campus" and earns even more XP. Your RA does not approve.',
         'Other ways to get around: Shuttle-UM buses, bikes, and walking very fast while pretending you are not late.\n\nSprint with Shift (or the run button). It does not make you any less late, but it feels like it does.',
       ],
       quiz: { q: 'What does "cutting through campus" mean in this game?', a: ['Taking a shortcut through a building', 'Riding a Lime across a lawn', 'Skipping class', 'Taking the shuttle'], right: 1 },
