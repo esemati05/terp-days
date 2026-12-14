@@ -10,12 +10,14 @@ import { createPlayer, input } from './player.js';
 import { installDebug } from './debug.js';
 import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
 import { buildUMD } from './landmarks/umd.js';
-import { planMall, planTerrace, groundAreas, terraceAreas, surface, mallTrees } from './landmarks/mallplan.js';
+import { planMall, planTerrace, groundAreas, terraceAreas, surface, mallTrees, poolAt } from './landmarks/mallplan.js';
 import { createGame } from './game/game.js';
 import { createLeaves } from './leaves.js';
 import { createMinimap } from './minimap.js';
 import { installTouch } from './touch.js';
 import { createShadows } from './shadows.js';
+import { createNPCs } from './npcs.js';
+import { createSplashes, createEmotes } from './fx.js';
 import { U } from './look.js';
 import { toPts, inside, area } from './geom.js';
 
@@ -71,6 +73,7 @@ async function main() {
   const umd = buildUMD({ data, records: buildings.records, heightAt });
   scene.add(buildings.group, landmarks.group, umd.mesh);
   if (umd.jetMesh) scene.add(umd.jetMesh);
+  if (umd.waterMesh) scene.add(umd.waterMesh);
 
   bar(0.8, 'Turning the leaves orange…'); await tick();
   const trees = buildTrees(data, heightAt, buildings, ground, mallTrees(data, plan));
@@ -95,7 +98,9 @@ async function main() {
   const toT = Math.atan2(-(T.x - spawn[0]), -(T.z - spawn[1]));
   player.look(toT, -0.12); player.face(toT);
 
-  const game = createGame({ scene, data, player, heightAt: walkAt, buildings, umd, spawn });
+  const npcs = createNPCs({ scene, data, plan, walkAt, ground, buildings, mobile });
+  const splashes = createSplashes(scene), emotes = createEmotes(scene);
+  const game = createGame({ scene, data, player, heightAt: walkAt, buildings, umd, spawn, npcs, emotes, splashes, poolAt: (x, z) => poolAt(plan, x, z) });
   const minimap = createMinimap(data, field, $('minimap'));
   installTouch(canvas);
 
@@ -130,6 +135,7 @@ async function main() {
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     sky.update(camera.position); trees.update(camera.position);
     leaves.update(dt, clock, camera.position, walkAt);
+    npcs.update(dt, player.pos); splashes.update(dt); emotes.update(dt, w => w.head);
     if (!titleOn) { game.update(dt, clock); place(performance.now()); minimap.draw(player.pos.x, player.pos.z, player.state.camYaw, player.state.yaw, game.markers()); }
     shadowCenter.copy(titleOn ? orbit : player.pos).addScaledVector(sunFlat, 35); // reach toward the sun for long casters
     shadows.update(scene, shadowCenter);
@@ -137,7 +143,7 @@ async function main() {
   };
   const info = { name, buildings: buildings.stats, landmarks: { ...landmarks.stats, umdTriangles: umd.triangles, found: Object.fromEntries(Object.entries(umd.place).map(([k, v]) => [k, v?.name || (Array.isArray(v) ? v.map(Math.round) : null)])) }, trees: trees.stats, testudo: [T.x, T.z].map(Math.round), spawn: spawn.map(Math.round) };
   installDebug({ renderer, frame, player, heightAt, info });
-  window.toolkit.game = game; window.toolkit.umd = umd;
+  window.toolkit.game = game; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
   window.toolkit.start = () => startPlay();
   console.info('built', info);
 
@@ -154,7 +160,7 @@ async function main() {
   if (!titleOn) startPlay();
 
   let last = performance.now();
-  renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });
+  renderer.setAnimationLoop(t => { frame(Math.max(0, Math.min(0.1, (t - last) / 1000))); last = t; });
   clearTimeout(slow);
   bar(1, '');
   $('loading').classList.add('done');

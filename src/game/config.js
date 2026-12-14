@@ -21,6 +21,8 @@ export const XP = {
   readPage: 8,          // first time you read a textbook page
   quizRight: 25,        // chapter quiz
   firstLime: 20,        // first time you hop on a Lime
+  bumpPenalty: 15,      // crash your Lime into somebody
+  dip: 15,              // first jump into the Mall fountain
 };
 
 // Collectibles. `near` names a place from landmarks/umd.js NAMES (or 'testudo' / 'mall' / 'any').
@@ -59,6 +61,7 @@ export const TASKS = [
   { id: 'find5', text: 'Collect 5 items', kind: 'collect', n: 5, xp: 40 },
   { id: 'find12', text: 'Collect 12 items', kind: 'collect', n: 12, xp: 120 },
   { id: 'egg', text: 'Find a hidden easter egg', kind: 'egg', n: 1, xp: 50 },
+  { id: 'dip', text: 'Jump into the Mall fountain', kind: 'dip', n: 1, xp: 25 },
   { id: 'visit', text: 'Visit McKeldin, Hornbake, Stamp, ESJ and the Armory', kind: 'visit', n: 5, xp: 60 },
 ];
 export const VISIT = ['mckeldin', 'hornbake', 'stamp', 'esj', 'armory'];

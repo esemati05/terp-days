@@ -15,7 +15,7 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
 function fresh() {
   return { xp: 0, inv: { textbook: 1 }, collected: [], read: {}, quiz: {}, rubs: 0, rubAt: 0, offers: [], rideM: 0, shortM: 0,
-    ridePaid: 0, shortPaid: 0, visited: [], done: [], usedLime: false, eggs: 0 };
+    ridePaid: 0, shortPaid: 0, visited: [], done: [], usedLime: false, eggs: 0, dips: 0, bumps: 0 };
 }
 function load() { try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return fresh(); } }
 
@@ -31,7 +31,7 @@ export function levelFor(xp) {
   return { idx: i, name: LEVELS[i].name, from: LEVELS[i].xp, to };
 }
 
-export function createGame({ scene, data, player, heightAt, buildings, umd, spawn }) {
+export function createGame({ scene, data, player, heightAt, buildings, umd, spawn, npcs, emotes, splashes, poolAt }) {
   const S = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: no saving */ } };
   const itemDef = id => id === 'textbook' ? { id, name: BOOK.title + ' textbook', icon: '📕', note: 'Your textbook. Open it with B.' } : ITEMS.find(i => i.id === id);
@@ -62,8 +62,14 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
     hud(); checkTasks();
   }
 
+  function lose(n, why) {
+    const L = levelFor(S.xp), before = S.xp;
+    S.xp = Math.max(L.from, S.xp - n); save(); hud();  // you can lose progress, but never drop a class standing
+    toast(`−${before - S.xp} XP · ${why}`, 'lose'); chime('rub');
+  }
+
   // ---------------------------------------------------------------- tasks
-  const progress = t => ({ rub: S.rubs, offer: S.offers.length, ride: S.rideM, shortcut: S.shortM, collect: S.collected.length, egg: S.eggs, visit: S.visited.length,
+  const progress = t => ({ dip: S.dips, rub: S.rubs, offer: S.offers.length, ride: S.rideM, shortcut: S.shortM, collect: S.collected.length, egg: S.eggs, visit: S.visited.length,
     chapter: BOOK.chapters.filter((c, ci) => c.pages.every((_, pi) => S.read[`${ci}-${pi}`])).length }[t.kind] || 0);
   function checkTasks() {
     for (const t of TASKS) if (!S.done.includes(t.id) && progress(t) >= t.n) { S.done.push(t.id); save(); toast(`✔ ${t.text}`, 'task'); setTimeout(() => gain(t.xp, 'Task complete'), 400); }
@@ -289,7 +295,7 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
   $('reset').onclick = () => { if (confirm('Start over as a Freshman? This clears your XP and bag.')) { localStorage.removeItem(KEY); location.reload(); } };
 
   // ---------------------------------------------------------------- per frame
-  let tick = 0, lastPos = null;
+  let tick = 0, lastPos = null, wasInPool = false, wasGround = true, lastVy = 0, wadeD = 0, wadeAt = null;
   function update(dt, t) {
     for (const o of items) { o.gem.rotation.y = t * 1.6; o.gem.position.y = 0.9 + Math.sin(t * 2 + o.x) * 0.12; }
     const p = player.pos;
@@ -304,6 +310,35 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
       }
     }
     if (player.state.rub > 0) player.state.rub = Math.max(0, player.state.rub - dt);
+    // ---- people: Lime manners, and not walking through anybody
+    const st = player.state, sp = st.riding ? st.speed : 0;
+    if (npcs) for (const n of npcs.people) {
+      const dx = p.x - n.x, dz = p.z - n.z; if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue;
+      const d = Math.hypot(dx, dz); n.cool = (n.cool || 0) - dt;
+      if (n.lie && d > 0.9) continue;
+      if (d < 0.75) {
+        if (st.riding && sp > 2.5 && n.cool <= 0) {
+          n.cool = 3; n.stun = 1.3; emotes?.show(n, 'anger'); st.speed = 0; S.bumps++;
+          S.rideM = S.ridePaid; S.shortM = S.shortPaid;
+          lose(XP.bumpPenalty, 'You crashed into someone!');
+        }
+        if (d > 0.01) { p.x = n.x + dx / d * 0.75; p.z = n.z + dz / d * 0.75; }   // people are solid
+      } else if (d < 2.0 && st.riding && sp > 6.5 && n.cool <= 0) {
+        n.cool = 2.5; emotes?.show(n, 'wow');
+        if (S.rideM - S.ridePaid > 1 || S.shortM - S.shortPaid > 1) toast('😬 Too close! No XP for that stretch.', 'lose');
+        S.rideM = S.ridePaid; S.shortM = S.shortPaid;
+      }
+    }
+    // ---- the fountain: jump in, splash about
+    const pool = poolAt?.(p.x, p.z);
+    if (pool && splashes) {
+      if (!wasInPool || (st.ground && !wasGround)) { splashes.splash(p.x, pool.water, p.z, Math.min(1.4, 0.5 + Math.abs(lastVy) * 0.15));
+        if (!wasInPool && !S.dips) { S.dips = 1; save(); gain(XP.dip, 'Took a dip in the fountain'); toast('💦 The water is freezing. Worth it.'); } }
+      wadeD += Math.hypot(p.x - (wadeAt?.[0] ?? p.x), p.z - (wadeAt?.[1] ?? p.z));
+      if (wadeD > 0.6) { wadeD = 0; splashes.splash(p.x, pool.water, p.z, 0.22); }
+      wadeAt = [p.x, p.z];
+    }
+    wasInPool = !!pool; wasGround = st.ground; lastVy = st.vy;
     // scooter distance
     if (riding && lastPos) {
       const d = Math.hypot(p.x - lastPos[0], p.z - lastPos[1]);

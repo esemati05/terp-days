@@ -3,7 +3,7 @@
 // Everything merges into one geometry with the shared vertex-colour material: 1 draw call.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { palette, paint, solidMaterial, U } from '../look.js';
+import { palette, paint, solidMaterial, U, LIGHT, FOG } from '../look.js';
 import { area } from '../geom.js';
 
 export const NAMES = {
@@ -223,7 +223,7 @@ export function buildUMD({ data, records, heightAt }) {
 
   // McKeldin Mall fountain (photos): five long pools stepping down to the east, each spilling over a weir into the
   // next; wide concrete walks along both sides with stairs at every drop; black benches along the outer edges.
-  out.jets = []; out.falls = [];
+  out.jets = []; out.falls = []; const waterGeo = [];
   if (plan) {
     const { fz, poolW, walkW, pools } = plan, stone = '#cfc6b6', coping = '#e2dbcd', water = '#335d7e', tile = '#1d2c3a';
     const cw = poolW / 2 + 0.5; // coping outer edge
@@ -237,7 +237,7 @@ export function buildUMD({ data, records, heightAt }) {
         for (let b = 0; b < Math.floor(L / 7); b++) bench(p.a + 3.5 + b * 7, fz + sd * (cw + walkW + 0.9), sd > 0 ? Math.PI : 0, p.y - 0.15);
       }
       push(new THREE.BoxGeometry(L, below, poolW).translate(cx, p.y - 0.55 - below / 2, fz), tile);                   // pool floor block
-      push(new THREE.BoxGeometry(L - 0.1, 0.06, poolW - 0.05).translate(cx, p.y - 0.18, fz), water);                    // water
+      waterGeo.push(new THREE.PlaneGeometry(L - 0.1, poolW - 0.05).rotateX(-Math.PI / 2).translate(cx, p.y - 0.18, fz)); // water (own animated material)
       const next = pools[k + 1];
       if (next) {
         const drop = p.y - next.y;
@@ -261,7 +261,6 @@ export function buildUMD({ data, records, heightAt }) {
         }
       }
       for (let j = 0; j < Math.floor(L / 9); j++) out.jets.push([p.a + 4.5 + j * 9, p.y - 0.15, fz]);
-      for (let j = 0; j < 3; j++) out.solids.push(...Array.from({ length: Math.ceil(L / 4) }, (_, i) => ({ x: p.a + 2 + i * 4, z: fz, r: poolW / 2 + 0.3 })));
     }
     // the west head: a flower planter, then the sundial in its sunken brick circle
     const [px, pz] = plan.planter, py = pools[0].y;
@@ -303,6 +302,33 @@ export function buildUMD({ data, records, heightAt }) {
           float foam = smoothstep(0.25, 0.0, vUv.y); gl_FragColor = vec4(vec3(0.34, 0.38, 0.40) * (streak * 0.7 + foam * 0.8), 1.0); }`,
     }));
     fm.layers.set(1); out.jetMesh = fm;
+  }
+  // flowing fountain water: ripples drifting east toward each cascade, sky glints, darker toward the walls
+  if (waterGeo.length) {
+    const wm = new THREE.Mesh(mergeGeometries(waterGeo), new THREE.ShaderMaterial({
+      uniforms: { ...U, uDeep: { value: new THREE.Color('#1f3d58') }, uLight: { value: new THREE.Color('#5d8fb0') }, uFz: { value: plan.fz }, uW: { value: plan.poolW } },
+      vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `${LIGHT}${FOG}
+        uniform vec3 uDeep, uLight, uSkyMid, uSunColor; uniform float uTime, uFz, uW; varying vec3 vW;
+        void main(){
+          vec2 p = vW.xz;
+          float w1 = sin(p.x * 1.9 - uTime * 2.6 + sin(p.y * 2.3) * 1.2);
+          float w2 = sin(p.x * 3.7 + p.y * 2.9 - uTime * 3.4);
+          float w3 = sin(p.y * 5.1 - p.x * 1.3 + uTime * 1.7);
+          float r = (w1 * 0.5 + w2 * 0.3 + w3 * 0.2);
+          vec3 n = normalize(vec3(r * 0.18, 1.0, (w2 - w3) * 0.12));
+          float edge = smoothstep(uW * 0.5, uW * 0.5 - 0.8, abs(vW.z - uFz));
+          vec3 col = mix(uDeep * 0.8, uDeep, edge);
+          vec3 v = normalize(cameraPosition - vW);
+          float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+          col = mix(col, uSkyMid * 0.9, fres * 0.7);
+          float glint = pow(max(dot(reflect(-uSunDir, n), v), 0.0), 60.0);
+          col += uSunColor * glint * 1.4 + uLight * smoothstep(0.6, 1.0, r) * 0.25 * shadowAt(vW, vec3(0.0, 1.0, 0.0));
+          gl_FragColor = vec4(fog(col, vW), 1.0);
+          #include <colorspace_fragment>
+        }`,
+    }));
+    wm.name = 'fountain-water'; out.waterMesh = wm;
   }
   mesh.name = 'umd-landmarks';
   out.mesh = mesh;

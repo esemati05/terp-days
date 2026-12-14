@@ -11,6 +11,26 @@ import { centre, facingEdge, NAMES } from './umd.js';
 const rect = (x0, z0, x1, z1) => [x0, z0, x1, z0, x1, z1, x0, z1];
 const circle = (cx, cz, r, n = 40) => { const a = []; for (let i = 0; i < n; i++) { const t = (i / n) * Math.PI * 2; a.push(cx + Math.cos(t) * r, cz + Math.sin(t) * r); } return a; };
 
+// The sundial sits where the Mall's north-south cross walk is interrupted: the walk stops at the brick circle on
+// both sides. Find that gap west of the fountain and centre the circle on it, so the walk runs through its centre.
+function findSundial(data, fx0, fz) {
+  const ends = [];
+  for (const p of data.paths) {
+    if (p.k !== 'path') continue;
+    const q = p.p;
+    for (const k of [0, q.length - 2]) {
+      const k2 = k === 0 ? 2 : q.length - 4, x = q[k], z = q[k + 1], dx = q[k2] - x, dz = q[k2 + 1] - z;
+      if (Math.abs(dz) < Math.abs(dx) * 3) continue;                    // the end of a north-south segment
+      if (x < fx0 - 45 || x > fx0 || Math.abs(z - fz) > 16) continue;
+      ends.push([x, z, Math.sign(z - fz)]);
+    }
+  }
+  const north = ends.filter(e => e[2] < 0), south = ends.filter(e => e[2] > 0);
+  let best = null;
+  for (const a of north) for (const b of south) if (Math.abs(a[0] - b[0]) < 2.5) { const gap = b[1] - a[1]; if (!best || gap < best.gap) best = { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, gap }; }
+  return best ? [best.x, best.z, Math.max(12, best.gap / 2 + 2)] : null;   // a little bigger than the gap
+}
+
 export function planMall(data, heightAt) {
   const fArea = data.areas.find(a => a.name && /McKeldin Mall fountain/i.test(a.name));
   const mall = data.areas.find(a => a.name && NAMES.mall.test(a.name));
@@ -24,10 +44,11 @@ export function planMall(data, heightAt) {
     fz, poolW: 5.6, walkW: 3.4,
     x0: x0 + 2,                      // first pool starts just east of the planter
     xe: mallX1 - 48,                 // last pool ends here; the east plaza follows
-    sundial: [x0 - 14, fz, 10.5],    // brick circle centre and radius
+    sundial: findSundial(data, x0, fz) || [x0 - 14, fz, 12],  // brick circle centre and radius
     planter: [x0 - 2.5, fz],
     mallX0, mallX1,
   };
+  plan.planter = [(plan.sundial[0] + plan.sundial[2] + 2 + x0) / 2, fz];
   plan.plazaX1 = plan.xe + 20;
   plan.half = plan.poolW / 2 + 0.5 + plan.walkW;      // half width of the fountain corridor
   plan.pools = [];
@@ -77,6 +98,13 @@ export function terraceAreas(data, plan) {
 }
 
 // The walkable surface: raised walks and the terrace sit above the raw terrain.
+// Which pool (if any) a point is in, and its water surface height.
+export function poolAt(plan, x, z) {
+  if (!plan || Math.abs(z - plan.fz) >= plan.poolW / 2) return null;
+  const p = plan.pools.find(p => x > p.a + 0.4 && x < p.b - 0.4);
+  return p ? { ...p, water: p.y - 0.18 } : null;
+}
+
 export function surface(plan, heightAt) {
   if (!plan) return heightAt;
   const { fz, half } = plan;
@@ -84,6 +112,8 @@ export function surface(plan, heightAt) {
     const g = heightAt(x, z);
     if (Math.abs(z - fz) <= half && x >= plan.x0 && x <= plan.xe) {
       const p = plan.pools.find(p => x >= p.a && x < p.b) || plan.pools[plan.pools.length - 1];
+      if (Math.abs(z - fz) < plan.poolW / 2 && x > p.a + 0.4 && x < p.b - 0.4) return p.y - 0.5;      // in the pool: wading depth
+      if (Math.abs(z - fz) < plan.poolW / 2 + 0.5) return p.y + 0.2;                                   // on the coping
       // the stairs at the head of each pool: blend over the last 2.4 m
       const k = plan.pools.indexOf(p), next = plan.pools[k + 1];
       if (next && x > p.b - 2.4) return Math.max(g, p.y + (next.y - p.y) * (x - (p.b - 2.4)) / 2.4);
