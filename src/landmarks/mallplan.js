@@ -1,0 +1,126 @@
+// mallplan.js: the layout of McKeldin Mall, worked out from the map data before anything is drawn, so the ground
+// paint, the landmark geometry, the trees and the walkable surface all agree.
+//
+// From Ehsan's photos: a sunken brick circle with the sundial at the Mall's centre; a flower planter; then five long
+// pools stepping down eastward (the Mall falls ~12 m from McKeldin to the east end), with wide concrete walks and
+// stairs along both sides and black benches; a paved plaza with a red-brick inset at the east end. McKeldin stands
+// at the west end on a brick terrace with Testudo by its doors. Walks are light concrete; brick is only at the
+// sundial and in front of McKeldin.
+import { centre, facingEdge, NAMES } from './umd.js';
+
+const rect = (x0, z0, x1, z1) => [x0, z0, x1, z0, x1, z1, x0, z1];
+const circle = (cx, cz, r, n = 40) => { const a = []; for (let i = 0; i < n; i++) { const t = (i / n) * Math.PI * 2; a.push(cx + Math.cos(t) * r, cz + Math.sin(t) * r); } return a; };
+
+export function planMall(data, heightAt) {
+  const fArea = data.areas.find(a => a.name && /McKeldin Mall fountain/i.test(a.name));
+  const mall = data.areas.find(a => a.name && NAMES.mall.test(a.name));
+  if (!fArea || !mall) return null;
+  const f = fArea.rings[0], zs = [], xs = [];
+  for (let i = 0; i < f.length; i += 2) { xs.push(f[i]); zs.push(f[i + 1]); }
+  const fz = (Math.min(...zs) + Math.max(...zs)) / 2, x0 = Math.min(...xs);
+  let mallX1 = -Infinity, mallX0 = Infinity;
+  for (let i = 0; i < mall.rings[0].length; i += 2) { mallX1 = Math.max(mallX1, mall.rings[0][i]); mallX0 = Math.min(mallX0, mall.rings[0][i]); }
+  const plan = {
+    fz, poolW: 5.6, walkW: 3.4,
+    x0: x0 + 2,                      // first pool starts just east of the planter
+    xe: mallX1 - 48,                 // last pool ends here; the east plaza follows
+    sundial: [x0 - 14, fz, 10.5],    // brick circle centre and radius
+    planter: [x0 - 2.5, fz],
+    mallX0, mallX1,
+  };
+  plan.plazaX1 = plan.xe + 20;
+  plan.half = plan.poolW / 2 + 0.5 + plan.walkW;      // half width of the fountain corridor
+  plan.pools = [];
+  const n = 5, L = (plan.xe - plan.x0) / n;
+  for (let k = 0; k < n; k++) {
+    const a = plan.x0 + k * L, b = a + L;
+    plan.pools.push({ a, b, y: Math.max(heightAt(a, fz), heightAt(a, fz - plan.half), heightAt(a, fz + plan.half)) + 0.15 });
+  }
+  // keep each pool at or below the one before (water runs downhill to the east)
+  for (let k = 1; k < n; k++) plan.pools[k].y = Math.min(plan.pools[k].y, plan.pools[k - 1].y - 0.35);
+  plan.plazaY = Math.min(heightAt(plan.xe + 10, fz) + 0.1, plan.pools[n - 1].y - 0.3);
+
+  // the McKeldin terrace, in front of the library's entrance pavilion
+  const mck = data.buildings.find(b => b.name && NAMES.mckeldin.test(b.name));
+  if (mck) plan.mckId = mck.id;
+  return plan;
+}
+
+// After buildings exist (the terrace needs McKeldin's pad height and entrance edge).
+export function planTerrace(plan, rec) {
+  if (!plan || !rec) return;
+  const e = facingEdge(rec, [plan.sundial[0], plan.fz], 14);
+  if (!e) return;
+  const ux = (e.b[0] - e.a[0]) / e.L, uz = (e.b[1] - e.a[1]) / e.L;
+  const at = (s, t) => [e.m[0] + ux * s + e.n[0] * t, e.m[1] + uz * s + e.n[1] * t];
+  plan.terrace = { e, ux, uz, at, y: rec.base, depth: 20, width: 34 };
+}
+
+// Ground paint additions: the brick and concrete surfaces, replacing the OSM fountain's water rectangle.
+export function groundAreas(data, plan) {
+  if (!plan) return;
+  data.areas = data.areas.filter(a => !(a.name && /McKeldin Mall fountain/i.test(a.name)));
+  const { fz, half } = plan;
+  data.areas.push({ k: 'concrete', rings: [rect(plan.x0 - 6, fz - half - 0.6, plan.xe, fz + half + 0.6)] });
+  data.areas.push({ k: 'concrete', rings: [rect(plan.xe, fz - 13, plan.plazaX1, fz + 13)] });
+  data.areas.push({ k: 'brick', rings: [rect(plan.xe + 5, fz - 4.5, plan.plazaX1 - 4, fz + 4.5)] });
+  const [sx, sz, sr] = plan.sundial;
+  data.areas.push({ k: 'concrete', rings: [circle(sx, sz, sr + 2.2)] });
+  data.areas.push({ k: 'brick', rings: [circle(sx, sz, sr)], rings_pattern: [sx, sz] });
+}
+
+export function terraceAreas(data, plan) {
+  const T = plan?.terrace; if (!T) return;
+  const { at, width, depth } = T, ring = [];
+  for (const [s, t] of [[-width / 2, 0], [width / 2, 0], [width / 2, depth], [-width / 2, depth]]) ring.push(...at(s, t));
+  data.areas.push({ k: 'brick', rings: [ring] });
+}
+
+// The walkable surface: raised walks and the terrace sit above the raw terrain.
+export function surface(plan, heightAt) {
+  if (!plan) return heightAt;
+  const { fz, half } = plan;
+  return (x, z) => {
+    const g = heightAt(x, z);
+    if (Math.abs(z - fz) <= half && x >= plan.x0 && x <= plan.xe) {
+      const p = plan.pools.find(p => x >= p.a && x < p.b) || plan.pools[plan.pools.length - 1];
+      // the stairs at the head of each pool: blend over the last 2.4 m
+      const k = plan.pools.indexOf(p), next = plan.pools[k + 1];
+      if (next && x > p.b - 2.4) return Math.max(g, p.y + (next.y - p.y) * (x - (p.b - 2.4)) / 2.4);
+      return Math.max(g, p.y);
+    }
+    if (Math.abs(z - fz) <= 13 && x > plan.xe && x <= plan.plazaX1) { // east plaza: eases down from the last pool to the lawn
+      const y0 = plan.pools[plan.pools.length - 1].y, y1 = heightAt(plan.plazaX1, z), k = (x - plan.xe) / (plan.plazaX1 - plan.xe);
+      return Math.max(g, y0 + (y1 - y0) * k);
+    }
+    const T = plan.terrace;
+    if (T) {
+      const dx = x - T.e.m[0], dz = z - T.e.m[1], s = dx * T.ux + dz * T.uz, t = dx * T.e.n[0] + dz * T.e.n[1];
+      if (Math.abs(s) <= T.width / 2 && t >= 0 && t <= T.depth) {
+        const steps = T.depth - 5; // the last 5 m step down to the lawn
+        if (t < steps) return Math.max(g, T.y);
+        return Math.max(g, T.y + (heightAt(...T.at(0, T.depth + 1)) - T.y) * (t - steps) / 5);
+      }
+    }
+    return g;
+  };
+}
+
+// Big mature trees in rows along both long sides of the Mall; the lawn itself stays open (photos).
+export function mallTrees(data, plan) {
+  const mall = data.areas.find(a => a.name && NAMES.mall.test(a.name));
+  if (!plan || !mall) return [];
+  const m = mall.rings[0], out = [];
+  let r = 7; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < m.length; i += 2) {
+    const ax = m[i], az = m[i + 1], bx = m[(i + 2) % m.length], bz = m[(i + 3) % m.length];
+    const L = Math.hypot(bx - ax, bz - az); if (L < 20 || Math.abs(bx - ax) < L * 0.8) continue; // long east-west edges only
+    const cz = (az + bz) / 2, out1 = cz < plan.fz ? -1 : 1;                                    // outward = away from the axis
+    for (let t = 5; t < L - 4; t += 8 + rnd() * 3) {
+      const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L;
+      if (x < plan.mallX0 + 30) continue;                                                          // keep McKeldin's view open
+      for (const off of [3 + rnd() * 1.5, 9 + rnd() * 2, 16 + rnd() * 3]) out.push([x + (rnd() - 0.5) * 3, z + out1 * off, 0, 2.0 + rnd() * 0.6]);
+    }
+  }
+  return out;
+}

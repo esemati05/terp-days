@@ -8,8 +8,8 @@ import * as THREE from 'three';
 import { palette } from './look.js';
 import { toPts, rng } from './geom.js';
 
-const AREA_ORDER = ['grass', 'park', 'wood', 'pitch', 'paving', 'water'];
-const NO_TREES = new Set(['pitch', 'paving', 'water']);
+const AREA_ORDER = ['grass', 'park', 'wood', 'pitch', 'paving', 'water', 'concrete', 'brick'];
+const NO_TREES = new Set(['pitch', 'paving', 'water', 'concrete', 'brick']);
 
 function paint(ctx, data, field, s, mask) {
   const { x0, z0 } = field, X = x => (x - x0) * s, Z = z => (z - z0) * s;
@@ -17,7 +17,18 @@ function paint(ctx, data, field, s, mask) {
   for (const k of AREA_ORDER) {
     if (mask && !NO_TREES.has(k)) continue;
     ctx.fillStyle = mask ? '#fff' : palette[k];
-    for (const a of data.areas) if (a.k === k) { ctx.beginPath(); a.rings.map(toPts).forEach(ring); ctx.fill('evenodd'); }
+    for (const a of data.areas) if (a.k === k) {
+      ctx.beginPath(); a.rings.map(toPts).forEach(ring); ctx.fill('evenodd');
+      if (!mask && a.rings_pattern) { // radial brick: concentric courses round the sundial
+        const [cx, cz] = a.rings_pattern; ctx.save(); ctx.clip('evenodd'); ctx.strokeStyle = 'rgba(70,30,20,0.28)'; ctx.lineWidth = Math.max(0.6, 0.07 * s);
+        for (let r = 0.5; r < 14; r += 0.45) { ctx.beginPath(); ctx.arc(X(cx), Z(cz), r * s, 0, 6.283); ctx.stroke(); }
+        ctx.restore();
+      } else if (!mask && k === 'brick') { // brick courses
+        ctx.save(); ctx.clip('evenodd'); ctx.strokeStyle = 'rgba(70,30,20,0.18)'; ctx.lineWidth = Math.max(0.5, 0.05 * s);
+        for (let y = 0; y < ctx.canvas.height; y += Math.max(1.5, 0.45 * s)) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(ctx.canvas.width, y); ctx.stroke(); }
+        ctx.restore();
+      }
+    }
   }
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const k of ['road', 'path', 'steps']) {

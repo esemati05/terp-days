@@ -22,7 +22,7 @@ export const palette = {
   mortar: '#c9b9a3',
   // ground paint: tired autumn lawns, brick walks, asphalt
   ground: '#87914f', grass: '#7e9447', park: '#7a9145', wood: '#6f7f3c', pitch: '#6f9a45',
-  water: '#6f8f8f', path: '#b07a62', road: '#6d6863', steps: '#9c6a55', paving: '#a8705a',
+  water: '#3d5a6b', path: '#cfc5b2', road: '#6d6863', steps: '#bfb4a2', paving: '#8f8a83', concrete: '#d4cab7', brick: '#a4563f',
   leaves: ['#b8432f', '#d9772b', '#e3b23c', '#c9562b', '#9e3324', '#e8a33a'],
   // trees: fall crowns (most turned, a few still green); hue/value jittered per tree
   crowns: ['#b8432f', '#d9772b', '#e3b23c', '#c9562b', '#e0952f', '#a8392a', '#6e8b3d', '#d6a33a'],

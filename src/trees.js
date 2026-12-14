@@ -49,7 +49,7 @@ export function buildTrees(data, heightAt, buildings, ground, extra = []) {
   const free = (x, z) => !ground.blocked(x, z) && ![[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].some(([a, b]) => inBuilding(x + a, z + b));
   for (let i = 0; i < data.trees.length; i += 2) if (!inBuilding(data.trees[i], data.trees[i + 1])) pts.push([data.trees[i], data.trees[i + 1], r() < 0.08 ? 1 : 0]);
 
-  for (const p of extra) if (!inBuilding(p[0], p[1])) pts.push([p[0], p[1], 0]);
+  for (const p of extra) if (!inBuilding(p[0], p[1]) && !ground.blocked(p[0], p[1])) pts.push([p[0], p[1], p[2] || 0, p[3]]);
   // clustered scatter: jittered grid, kept where a low-frequency noise field is high (groves) and the ground is free
   const ph = [r() * 6.3, r() * 6.3, r() * 6.3];
   const grove = (x, z) => (Math.sin(x / 37 + ph[0]) + Math.sin(z / 29 + ph[1]) + Math.sin((x + z) / 53 + ph[2])) / 3;
@@ -63,7 +63,7 @@ export function buildTrees(data, heightAt, buildings, ground, extra = []) {
     }
   };
   // OSM maps few of campus's trees: line the walks that cross lawns, and dot the lawns with loose groves
-  const lawnRings = data.areas.filter(a => a.k === 'grass' || a.k === 'park').map(a => a.rings.map(toPts));
+  const lawnRings = data.areas.filter(a => (a.k === 'grass' || a.k === 'park') && !/McKeldin Mall/i.test(a.name || '')).map(a => a.rings.map(toPts));
   const onLawn = (x, z) => lawnRings.some(rs => inside(rs, x, z));
   for (const p of data.paths) if (p.k === 'path') {
     const q = toPts(p.p);
@@ -94,8 +94,8 @@ export function buildTrees(data, heightAt, buildings, ground, extra = []) {
   for (const lists of cells.values()) lists.forEach((list, kind) => {
     if (!list.length) return;
     const mesh = new THREE.InstancedMesh(protos[kind], material, list.length);
-    list.forEach(([x, z], i) => {
-      const s = 0.75 + r() * 0.55;
+    list.forEach(([x, z, , big], i) => {
+      const s = big || 0.75 + r() * 0.55;
       q.setFromAxisAngle(up, r() * Math.PI * 2);
       m4.compose(new THREE.Vector3(x, heightAt(x, z) - 0.15, z), q, new THREE.Vector3(s, s * (0.9 + r() * 0.25), s));
       mesh.setMatrixAt(i, m4);

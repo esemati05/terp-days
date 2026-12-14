@@ -106,115 +106,203 @@ export function buildUMD({ data, records, heightAt }) {
   }
 
   // Testudo: a bronze diamondback terrapin on a granite pedestal, nose polished gold from years of rubbing.
-  function testudo(x, z, yaw) {
-    const y0 = heightAt(x, z), place = g => g.rotateY(yaw).translate(x, y0, z);
-    const bronze = '#5d4a30', patina = '#4f5b45', shine = '#e2bf63';
-    push(place(new THREE.BoxGeometry(2.6, 0.35, 2.0).translate(0, 0.17, 0)), '#7b7874');
-    push(place(new THREE.BoxGeometry(2.2, 1.0, 1.6).translate(0, 0.85, 0)), granite);
-    push(place(new THREE.BoxGeometry(2.4, 0.18, 1.8).translate(0, 1.44, 0)), '#9a9792');
-    const top = 1.53;
-    const shell = new THREE.IcosahedronGeometry(0.75, 1); shell.scale(1.0, 0.42, 1.25);
-    push(place(shell.translate(0, top + 0.32, 0.05)), bronze);
-    const ridge = new THREE.IcosahedronGeometry(0.55, 0); ridge.scale(0.75, 0.35, 1.0);
-    push(place(ridge.translate(0, top + 0.47, 0.05)), patina);
-    push(place(new THREE.CylinderGeometry(0.82, 0.86, 0.12, 14).scale(1, 1, 1.25).translate(0, top + 0.18, 0.05)), patina); // plastron rim
-    push(place(new THREE.SphereGeometry(0.2, 10, 8).scale(1, 0.85, 1.25).translate(0, top + 0.36, -0.98)), bronze);      // head
-    push(place(new THREE.CylinderGeometry(0.13, 0.17, 0.3, 8).rotateX(Math.PI / 2 - 0.3).translate(0, top + 0.3, -0.78)), bronze); // neck
-    push(place(new THREE.SphereGeometry(0.07, 8, 6).translate(0, top + 0.36, -1.2)), shine);                             // the nose
+  // Testudo: a bronze diamondback terrapin on a cream limestone pedestal (carved TESTUDO and an M), his nose
+  // polished gold from years of rubbing. Proportions from Ehsan's photo by McKeldin's doors.
+  function testudo(x, z, yaw, y0 = heightAt(x, z)) {
+    const place = g => g.rotateY(yaw).translate(x, y0, z);
+    const bronze = '#4f4128', patina = '#4c5a48', shine = '#e2bf63', lime = '#d9cfba', limeD = '#c4b9a2';
+    push(place(new THREE.BoxGeometry(1.75, 0.22, 1.55).translate(0, 0.11, 0)), limeD);          // plinth
+    push(place(new THREE.BoxGeometry(1.45, 1.05, 1.25).translate(0, 0.74, 0)), lime);          // die
+    push(place(new THREE.BoxGeometry(1.6, 0.16, 1.4).translate(0, 1.33, 0)), limeD);            // cap
+    push(place(new THREE.BoxGeometry(1.0, 0.16, 0.03).translate(0, 1.16, -0.64)), '#b3a890'); // "TESTUDO" band
+    push(place(new THREE.BoxGeometry(0.42, 0.42, 0.03).translate(0, 0.72, -0.64)), '#b3a890'); // the M panel
+    const top = 1.41, k = 0.62;
+    const shell = new THREE.IcosahedronGeometry(0.75 * k, 1); shell.scale(1.0, 0.5, 1.25);
+    push(place(shell.translate(0, top + 0.2, 0.05)), bronze);
+    const ridge = new THREE.IcosahedronGeometry(0.55 * k, 0); ridge.scale(0.75, 0.4, 1.0);
+    push(place(ridge.translate(0, top + 0.33, 0.05)), patina);
+    push(place(new THREE.CylinderGeometry(0.82 * k, 0.86 * k, 0.1, 14).scale(1, 1, 1.25).translate(0, top + 0.08, 0.05)), patina);
+    push(place(new THREE.SphereGeometry(0.2 * k, 10, 8).scale(1, 0.85, 1.3).translate(0, top + 0.17, -0.66)), bronze);
+    push(place(new THREE.CylinderGeometry(0.09, 0.11, 0.2, 8).rotateX(Math.PI / 2 - 0.3).translate(0, top + 0.14, -0.52)), bronze);
+    push(place(new THREE.SphereGeometry(0.05, 8, 6).translate(0, top + 0.18, -0.81)), shine);   // the nose
     for (const [sx, sz, a] of [[-1, -1, 0.5], [1, -1, -0.5], [-1, 1, -0.4], [1, 1, 0.4]]) {
-      const f = new THREE.SphereGeometry(0.22, 8, 6); f.scale(1.3, 0.35, 0.7);
-      push(place(f.rotateY(a).translate(sx * 0.68, top + 0.12, sz * 0.7 + 0.05)), bronze);
+      const f = new THREE.SphereGeometry(0.22 * k, 8, 6); f.scale(1.3, 0.35, 0.7);
+      push(place(f.rotateY(a).translate(sx * 0.44, top + 0.05, sz * 0.46 + 0.05)), bronze);
     }
-    push(place(new THREE.ConeGeometry(0.1, 0.35, 6).rotateX(-Math.PI / 2 + 0.2).translate(0, top + 0.2, 1.05)), bronze);  // tail
-    out.solids.push({ x, z, r: 1.45 });
-    // nose position in world space (the interaction point)
-    const nose = new THREE.Vector3(0, top + 0.36, -1.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(new THREE.Vector3(x, y0, z));
+    out.solids.push({ x, z, r: 1.05 });
+    const nose = new THREE.Vector3(0, top + 0.18, -0.81).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(new THREE.Vector3(x, y0, z));
     return { x, z, y: y0, yaw, nose: nose.toArray(), top: y0 + top };
   }
 
+  // McKeldin's entrance (photos): a rusticated cream stone ground storey with three arched doors, six tall columns
+  // standing on it through two storeys, an entablature and a pediment with a round window.
+  function mckeldinPortico(rec, T) {
+    const { e, ux, uz } = T, ang = Math.atan2(-uz, ux), y0 = rec.base;
+    const W = Math.min(e.L * 0.95, 15.5), D = 3.6, baseH = 5.0, colTop = 14.2, stone = '#ddd3bf', white = '#f2ece0', dark = '#2a2826';
+    const place = g => g.rotateY(ang).translate(e.m[0] + e.n[0] * (D / 2), y0, e.m[1] + e.n[1] * (D / 2));
+    // rusticated base: stacked courses with slightly varied tone
+    for (let k = 0; k < 6; k++) push(place(new THREE.BoxGeometry(W + 1.2, baseH / 6 - 0.04, D + 0.2).translate(0, k * baseH / 6 + baseH / 12, 0)), k % 2 ? stone : '#d4c9b3');
+    // three arched doorways on the front face (dark glass with a cream arch surround)
+    for (const sx of [-W * 0.3, 0, W * 0.3]) {
+      const sh = new THREE.Shape(); const r = 1.15, h = 2.3;
+      sh.moveTo(-r, 0); sh.lineTo(-r, h); sh.absarc(0, h, r, Math.PI, 0, true); sh.lineTo(r, 0); sh.closePath();
+      push(place(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false, curveSegments: 10 }).translate(sx, 0.05, D / 2 + 0.1)), dark);
+      push(place(new THREE.BoxGeometry(0.45, 0.5, 0.12).translate(sx, h + r + 0.15, D / 2 + 0.12)), white);     // keystone
+    }
+    push(place(new THREE.BoxGeometry(W + 1.6, 0.35, D + 0.6).translate(0, baseH + 0.17, 0.1)), white);         // balcony slab
+    for (let k = 0; k < 6; k++) {
+      const x = -W / 2 + 0.7 + k * (W - 1.4) / 5, z = D / 2 - 0.6;
+      push(place(new THREE.CylinderGeometry(0.42, 0.48, colTop - baseH - 1.0, 14).translate(x, baseH + 0.35 + (colTop - baseH - 1.0) / 2, z)), white);
+      push(place(new THREE.BoxGeometry(1.1, 0.5, 1.1).translate(x, colTop - 0.4, z)), white);                  // capital
+      push(place(new THREE.BoxGeometry(1.0, 0.25, 1.0).translate(x, baseH + 0.47, z)), white);                 // base
+    }
+    push(place(new THREE.BoxGeometry(W + 1.2, 1.1, D + 0.5).translate(0, colTop + 0.4, 0.05)), white);         // entablature
+    push(place(new THREE.BoxGeometry(W + 1.6, 0.3, D + 0.9).translate(0, colTop + 1.05, 0.15)), white);        // cornice
+    const ph = Math.min(3.6, W * 0.2), tri = new THREE.Shape();
+    tri.moveTo(-W / 2 - 0.6, 0); tri.lineTo(W / 2 + 0.6, 0); tri.lineTo(0, ph); tri.closePath();
+    push(place(new THREE.ExtrudeGeometry(tri, { depth: D + 0.5, bevelEnabled: false }).translate(0, colTop + 1.2, -D / 2 - 0.2)), white);
+    push(place(new THREE.CylinderGeometry(0.55, 0.55, 0.1, 16).rotateX(Math.PI / 2).translate(0, colTop + 1.2 + ph * 0.42, D / 2 + 0.33)), '#5a5550'); // oculus
+    // balcony railing between the columns
+    push(place(new THREE.BoxGeometry(W - 0.6, 0.06, 0.06).translate(0, baseH + 1.3, D / 2 - 1.3)), '#1f1f1f');
+  }
+
+  // The brick terrace in front of McKeldin: low brick walls with planters either side, broad steps down to the lawn.
+  function mckeldinTerrace(T) {
+    const { at, ux, uz, e, y, width, depth } = T, ang = Math.atan2(-uz, ux), brick = '#9a4a36', cap = '#ddd3bf';
+    const placeAt = (g, s, t, yy) => { const [px, pz] = at(s, t); return g.rotateY(ang).translate(px, yy, pz); };
+    const lawnY = heightAt(...at(0, depth + 1)), drop = Math.max(0, y - lawnY);
+    // the raised brick floor, then broad steps down to the lawn over the last 5 m
+    const H = drop + 0.6;
+    push(placeAt(new THREE.BoxGeometry(width, H, depth - 5).translate(0, -H / 2, 0), 0, (depth - 5) / 2, y), '#a4563f');
+    const nSteps = Math.max(2, Math.round(drop / 0.17));
+    for (let k = 0; k < nSteps; k++) {
+      const t = depth - 5 + (k + 0.5) * 5 / nSteps, top = y - (k + 1) * drop / (nSteps + 1);
+      push(placeAt(new THREE.BoxGeometry(width * 0.42, H, 5 / nSteps + 0.02).translate(0, -H / 2, 0), 0, t, top), '#d6ccb9');
+    }
+    // retaining walls and planter boxes either side of the steps
+    for (const sd of [-1, 1]) {
+      for (const [s, t, w, d, h] of [[sd * width * 0.32, depth - 2.5, width * 0.22, 5, drop + 0.7], [sd * width * 0.5, depth / 2, 0.6, depth, drop + 0.6]]) {
+        push(placeAt(new THREE.BoxGeometry(w, h, d).translate(0, -drop + h / 2 - 0.2, 0), s, t, y), brick);
+        push(placeAt(new THREE.BoxGeometry(w + 0.2, 0.12, d + 0.2).translate(0, -drop + h - 0.14, 0), s, t, y), cap);
+      }
+      // shrubs in the planters
+      for (let k = 0; k < 4; k++) push(placeAt(new THREE.IcosahedronGeometry(0.75, 0).translate(0, 0.9, 0), sd * width * (0.24 + k * 0.05), depth - 2.5 + (k % 2) * 1.2 - 0.6, y), k % 2 ? '#5d7a3a' : '#8a3a2a');
+    }
+    // lamp posts
+    for (const sd of [-1, 1]) {
+      const [lx, lz] = at(sd * width * 0.42, 6);
+      push(new THREE.CylinderGeometry(0.06, 0.09, 3.6, 6).translate(lx, y + 1.8, lz), '#22252a');
+      push(new THREE.CylinderGeometry(0.18, 0.12, 0.45, 6).translate(lx, y + 3.8, lz), '#f3dfae');
+      push(new THREE.ConeGeometry(0.28, 0.25, 6).translate(lx, y + 4.12, lz), '#22252a');
+    }
+  }
+
+  // A black metal bench (slatted seat, back, end frames), facing +z before rotation.
+  function bench(x, z, yaw, y = heightAt(x, z)) {
+    const p = g => g.rotateY(yaw).translate(x, y, z), b = '#1e2124';
+    push(p(new THREE.BoxGeometry(1.7, 0.07, 0.5).translate(0, 0.45, 0)), b);
+    push(p(new THREE.BoxGeometry(1.7, 0.32, 0.05).translate(0, 0.74, -0.24)), b);
+    for (const sx of [-0.8, 0.8]) push(p(new THREE.BoxGeometry(0.06, 0.45, 0.5).translate(sx, 0.22, 0)), b);
+  }
+
   // ---- place it all
-  const m = portico(place.mckeldin, place.mallCenter, { cols: 6 });
-  if (m) {
-    const tx = m.front[0] + m.edge.n[0] * 14, tz = m.front[1] + m.edge.n[1] * 14;
-    out.testudo = testudo(tx, tz, Math.atan2(m.edge.n[0], m.edge.n[1]) + Math.PI); // facing away from the library
+  const plan = data.mallPlan, T = plan?.terrace;
+  if (T && place.mckeldin) {
+    mckeldinPortico(place.mckeldin, T);
+    mckeldinTerrace(T);
+    const [tx, tz] = T.at(-2.6, 7.5);
+    out.testudo = testudo(tx, tz, Math.atan2(T.e.n[0], T.e.n[1]) + Math.PI, T.y); // facing out over the Mall
+  } else {
+    const m = portico(place.mckeldin, place.mallCenter, { cols: 6 });
+    if (m) out.testudo = testudo(m.front[0] + m.edge.n[0] * 10, m.front[1] + m.edge.n[1] * 10, Math.atan2(m.edge.n[0], m.edge.n[1]) + Math.PI);
   }
   portico(place.hjp, place.mallCenter, { cols: 4 });
+  portico(place.admin, plan ? [plan.sundial[0], plan.fz] : place.mallCenter, { cols: 6 });
   cupola(place.admin, 3.2);
-  // (the Armory keeps its plain extrusion: its roof shape is unverified)
-  if (!out.testudo) { // no McKeldin in the data: Testudo stands near the spawn
-    const [x, z] = place.mallCenter || [6, -6];
-    out.testudo = testudo(x + 6, z - 6, 0);
-  }
+  if (!out.testudo) { const [x, z] = place.mallCenter || [6, -6]; out.testudo = testudo(x + 6, z - 6, 0); }
 
-  // McKeldin Mall fountain: a long stone runnel of stepped pools with jets, from the sundial at the Mall's centre
-  // toward its east end. Position and width come from the OSM "McKeldin Mall fountain" polygon; the length runs on
-  // to the east end of the Mall.
-  const fArea = data.areas.find(a => a.name && /McKeldin Mall fountain/i.test(a.name));
-  const mallArea = data.areas.find(a => a.name && NAMES.mall.test(a.name));
-  out.jets = [];
-  if (fArea) {
-    const f = fArea.rings[0], xs = [], zs = [];
-    for (let i = 0; i < f.length; i += 2) { xs.push(f[i]); zs.push(f[i + 1]); }
-    const z = (Math.min(...zs) + Math.max(...zs)) / 2, W = Math.max(3.5, Math.max(...zs) - Math.min(...zs));
-    const x0 = Math.min(...xs);
-    let mallEnd = Math.max(...xs);
-    if (mallArea) { const m = mallArea.rings[0]; for (let i = 0; i < m.length; i += 2) mallEnd = Math.max(mallEnd, m[i]); }
-    const x1 = Math.max(Math.max(...xs), mallEnd - 28);
-    const n = Math.max(1, Math.round((x1 - x0) / 7)), seg = (x1 - x0) / n;
-    const stone = '#b9ad9b', water = '#5b8c96';
-    for (let k = 0; k < n; k++) {
-      const cx = x0 + seg * (k + 0.5), y = Math.min(heightAt(cx - seg / 2, z), heightAt(cx + seg / 2, z), heightAt(cx, z));
-      push(new THREE.BoxGeometry(seg + 0.02, 0.7, 0.45).translate(cx, y + 0.1, z - W / 2), stone);   // curbs
-      push(new THREE.BoxGeometry(seg + 0.02, 0.7, 0.45).translate(cx, y + 0.1, z + W / 2), stone);
-      push(new THREE.BoxGeometry(seg, 0.08, W - 0.4).translate(cx, y + 0.28, z), water);             // water surface
-      push(new THREE.BoxGeometry(0.35, 0.55, W - 0.4).translate(cx + seg / 2, y + 0.05, z), stone);  // weir between pools
-      for (let j = 0; j < 2; j++) out.jets.push([cx - seg / 4 + j * seg / 2, y + 0.32, z]);
-      for (let j = 0; j < 3; j++) out.solids.push({ x: cx - seg / 3 + j * seg / 3, z, r: W / 2 + 0.2 });
+  // McKeldin Mall fountain (photos): five long pools stepping down to the east, each spilling over a weir into the
+  // next; wide concrete walks along both sides with stairs at every drop; black benches along the outer edges.
+  out.jets = []; out.falls = [];
+  if (plan) {
+    const { fz, poolW, walkW, pools } = plan, stone = '#cfc6b6', coping = '#e2dbcd', water = '#335d7e', tile = '#1d2c3a';
+    const cw = poolW / 2 + 0.5; // coping outer edge
+    for (const [k, p] of pools.entries()) {
+      const L = p.b - p.a, cx = (p.a + p.b) / 2, below = p.y - Math.min(heightAt(p.a, fz), heightAt(p.b, fz), heightAt(p.b, fz - plan.half), heightAt(p.b, fz + plan.half)) + 0.6;
+      // walks either side (solid blocks down into the ground)
+      for (const sd of [-1, 1]) {
+        push(new THREE.BoxGeometry(L, below, walkW).translate(cx, p.y - below / 2, fz + sd * (cw + walkW / 2)), stone);
+        push(new THREE.BoxGeometry(L, 0.32, 0.5).translate(cx, p.y + 0.06, fz + sd * (poolW / 2 + 0.25)), coping);      // coping
+        // benches on the outer edge, facing the water
+        for (let b = 0; b < Math.floor(L / 7); b++) bench(p.a + 3.5 + b * 7, fz + sd * (cw + walkW + 0.9), sd > 0 ? Math.PI : 0, p.y - 0.15);
+      }
+      push(new THREE.BoxGeometry(L, below, poolW).translate(cx, p.y - 0.55 - below / 2, fz), tile);                   // pool floor block
+      push(new THREE.BoxGeometry(L - 0.1, 0.06, poolW - 0.05).translate(cx, p.y - 0.18, fz), water);                    // water
+      const next = pools[k + 1];
+      if (next) {
+        const drop = p.y - next.y;
+        push(new THREE.BoxGeometry(0.6, drop + 0.5, poolW + 1).translate(p.b, next.y + (drop + 0.5) / 2 - 0.3, fz), coping); // weir
+        out.falls.push([p.b + 0.32, next.y - 0.18, p.y - 0.15, fz, poolW - 0.4]);
+        // stairs down the walks
+        const n = Math.max(2, Math.round(drop / 0.16));
+        for (const sd of [-1, 1]) for (let s = 0; s < n; s++) {
+          const sx = p.b - 2.4 + (s + 0.5) * 2.4 / n, sy = p.y - (s + 1) * drop / n;
+          push(new THREE.BoxGeometry(2.4 / n + 0.02, 0.3, walkW).translate(sx, sy + 0.02, fz + sd * (cw + walkW / 2)), '#d8d0c1');
+        }
+      } else {
+        push(new THREE.BoxGeometry(0.5, below + 0.4, poolW + 1).translate(p.b, p.y - below / 2, fz), coping);
+        // the east plaza: a paved apron easing down from the last pool to the lawn, red-brick inset in the middle
+        const n = 8, x0 = plan.xe, x1 = plan.plazaX1;
+        for (let s = 0; s < n; s++) {
+          const xa = x0 + (x1 - x0) * s / n, xb = x0 + (x1 - x0) * (s + 1) / n, xm = (xa + xb) / 2;
+          const top = p.y + (heightAt(x1, fz) - p.y) * (s + 0.5) / n, hgt = Math.max(0.4, top - heightAt(xm, fz) + 1.2);
+          push(new THREE.BoxGeometry(xb - xa + 0.02, hgt, 26).translate(xm, top - hgt / 2, fz), '#d4cab7');
+          if (xm > x0 + 5 && xm < x1 - 4) push(new THREE.BoxGeometry(xb - xa + 0.02, 0.04, 9).translate(xm, top + 0.01, fz), '#a4563f');
+        }
+      }
+      for (let j = 0; j < Math.floor(L / 9); j++) out.jets.push([p.a + 4.5 + j * 9, p.y - 0.15, fz]);
+      for (let j = 0; j < 3; j++) out.solids.push(...Array.from({ length: Math.ceil(L / 4) }, (_, i) => ({ x: p.a + 2 + i * 4, z: fz, r: poolW / 2 + 0.3 })));
     }
-    // end caps
-    for (const ex of [x0, x1]) { const y = heightAt(ex, z); push(new THREE.BoxGeometry(0.45, 0.7, W + 0.45).translate(ex, y + 0.1, z), stone); }
-    // the sundial, at the west head of the fountain
-    const sx = x0 - 6, sy = heightAt(sx, z);
-    push(new THREE.CylinderGeometry(3.0, 3.1, 0.25, 24).translate(sx, sy + 0.05, z), '#a99d8b');
-    push(new THREE.CylinderGeometry(2.2, 2.3, 0.25, 24).translate(sx, sy + 0.3, z), stone);
-    push(new THREE.CylinderGeometry(0.45, 0.55, 1.0, 12).translate(sx, sy + 0.9, z), stone);
-    push(new THREE.CylinderGeometry(0.75, 0.75, 0.08, 24).translate(sx, sy + 1.44, z), '#6b5a3a');
-    const g = new THREE.Shape(); g.moveTo(-0.55, 0); g.lineTo(0.5, 0); g.lineTo(-0.55, 0.55); g.closePath();
-    push(new THREE.ExtrudeGeometry(g, { depth: 0.04, bevelEnabled: false }).translate(0, 0, -0.02).rotateY(Math.PI / 2).translate(sx, sy + 1.48, z), '#5d4a30');
-    out.solids.push({ x: sx, z, r: 1.0 });
-    out.sundial = [sx, z];
-  }
-
-  // benches facing Testudo, lamp posts round him
-  const T = out.testudo;
-  for (let k = 0; k < 4; k++) {
-    const a = T.yaw + Math.PI / 4 + k * Math.PI / 2, bx = T.x + Math.sin(a) * 6.5, bz = T.z + Math.cos(a) * 6.5, by = heightAt(bx, bz);
-    const rot = g => g.rotateY(a).translate(bx, by, bz);
-    push(rot(new THREE.BoxGeometry(1.8, 0.08, 0.5).translate(0, 0.45, 0)), '#6b4a32');
-    push(rot(new THREE.BoxGeometry(1.8, 0.45, 0.07).translate(0, 0.72, 0.24)), '#6b4a32');
-    for (const sx of [-0.8, 0.8]) push(rot(new THREE.BoxGeometry(0.07, 0.45, 0.5).translate(sx, 0.22, 0)), '#2b2b2b');
-    const lx = T.x + Math.sin(a + Math.PI / 4) * 8.5, lz = T.z + Math.cos(a + Math.PI / 4) * 8.5, ly = heightAt(lx, lz);
-    push(new THREE.CylinderGeometry(0.06, 0.09, 3.6, 6).translate(lx, ly + 1.8, lz), '#22252a');
-    push(new THREE.CylinderGeometry(0.18, 0.12, 0.45, 6).translate(lx, ly + 3.8, lz), '#f3dfae');
-    push(new THREE.ConeGeometry(0.28, 0.25, 6).translate(lx, ly + 4.12, lz), '#22252a');
+    // the west head: a flower planter, then the sundial in its sunken brick circle
+    const [px, pz] = plan.planter, py = pools[0].y;
+    push(new THREE.BoxGeometry(4.6, 0.55, 3.2).translate(px, py + 0.05, pz), coping);
+    for (let i = 0; i < 26; i++) { const a = i * 2.4, r = (i % 5) * 0.32; push(new THREE.IcosahedronGeometry(0.32, 0).translate(px + Math.cos(a) * r * 1.3, py + 0.55 + (i % 3) * 0.08, pz + Math.sin(a) * r * 0.8), i % 3 === 0 ? '#c46a3a' : i % 3 === 1 ? '#6a4f8a' : '#7a8a3a'); }
+    out.solids.push({ x: px, z: pz, r: 2.2 });
+    const [sx, sz, sr] = plan.sundial, sy = heightAt(sx, sz);
+    push(new THREE.CylinderGeometry(3.3, 3.4, 0.38, 40).translate(sx, sy + 0.17, sz), '#efece6');                       // white dial
+    push(new THREE.BoxGeometry(1.2, 0.3, 8.5).translate(sx, sy + 0.12, sz - 3.3 - 4.2), '#ebe7df');                      // noon strip to the north
+    for (let h = 0; h < 24; h++) { const a = h / 24 * Math.PI * 2; if (Math.abs(Math.sin(a)) > 0.97 && Math.cos(a) < 0) continue;
+      push(new THREE.BoxGeometry(0.9, 0.04, 0.14).rotateY(-a).translate(sx + Math.cos(a) * 2.6, sy + 0.37, sz + Math.sin(a) * 2.6), '#3e5a4c'); } // bronze hour marks
+    // gnomon: a long bronze arm rising to the north with the seal medallion in its ring
+    const arm = new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6); arm.rotateX(-0.85); push(arm.translate(sx, sy + 1.9, sz - 1.3), '#3f5a4b');
+    push(new THREE.BoxGeometry(0.08, 0.08, 2.6).translate(sx, sy + 0.42, sz - 0.4), '#3f5a4b');
+    push(new THREE.TorusGeometry(0.55, 0.05, 6, 20).translate(sx, sy + 1.05, sz - 0.5), '#3f5a4b');
+    push(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 20).rotateX(Math.PI / 2).translate(sx, sy + 1.05, sz - 0.5), '#506a5a');
+    push(new THREE.CylinderGeometry(0.55, 0.55, 0.03, 20).translate(sx, sy + 0.38, sz + 0.6), '#2a2a2a');
+    out.solids.push({ x: sx, z: sz, r: 3.4 });
+    // the low seat wall round the brick circle, open where the walks come in (north, south, east, west)
+    for (let i = 0; i < 36; i++) {
+      const a0 = i / 36 * Math.PI * 2, a = a0 + Math.PI / 36;
+      if ([0, Math.PI / 2, Math.PI, Math.PI * 1.5].some(g => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < 0.22)) continue;
+      const wx = sx + Math.cos(a) * (sr + 0.3), wz = sz + Math.sin(a) * (sr + 0.3);
+      push(new THREE.BoxGeometry(0.45, 0.6, (sr + 0.3) * Math.PI * 2 / 36 + 0.05).rotateY(-a).translate(wx, heightAt(wx, wz) + 0.2, wz), '#cfc8bb');
+      if (i % 4 === 2) bench(sx + Math.cos(a) * (sr - 0.8), sz + Math.sin(a) * (sr - 0.8), -a - Math.PI / 2);
+    }
+    out.sundial = [sx, sz];
   }
 
   const mesh = new THREE.Mesh(mergeGeometries(P), solidMaterial());
-  // fountain jets: thin bright plumes that bob, drawn additively (no shadow)
-  if (out.jets.length) {
-    const jg = mergeGeometries(out.jets.map(([x, y, z], i) => {
-      const c = new THREE.ConeGeometry(0.06, 1.0, 6, 1, true).translate(x, y + 0.5, z);
-      c.setAttribute('aPh', new THREE.Float32BufferAttribute(new Array(c.attributes.position.count).fill(i * 1.7), 1));
-      return c;
+  // the cascades: a sheet of falling water over each weir, white streaks scrolling down, drawn additively
+  if (out.falls.length) {
+    const fg = mergeGeometries(out.falls.map(([x, y0, y1, z, w]) => new THREE.PlaneGeometry(w, Math.max(0.2, y1 - y0)).rotateY(Math.PI / 2).translate(x, (y0 + y1) / 2, z)));
+    const fm = new THREE.Mesh(fg, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime },
+      vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float uTime; varying vec2 vUv; varying vec3 vW;
+        void main(){ float s = fract(vW.z * 1.7 + sin(vW.z * 9.0) * 0.3); float streak = 0.55 + 0.45 * sin(vUv.y * 22.0 + uTime * 9.0 + s * 6.0);
+          float foam = smoothstep(0.25, 0.0, vUv.y); gl_FragColor = vec4(vec3(0.34, 0.38, 0.40) * (streak * 0.7 + foam * 0.8), 1.0); }`,
     }));
-    const jm = new THREE.Mesh(jg, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime },
-      vertexShader: `attribute float aPh; uniform float uTime; varying float vH;
-        void main(){ vec3 p = position; float base = p.y; vH = uv.y; p.y += (uv.y) * 0.25 * sin(uTime * 3.0 + aPh);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
-      fragmentShader: `varying float vH; void main(){ gl_FragColor = vec4(vec3(0.30, 0.33, 0.35) * (1.0 - vH * 0.8), 1.0); }`,
-    }));
-    jm.layers.set(1); out.jetMesh = jm;
+    fm.layers.set(1); out.jetMesh = fm;
   }
   mesh.name = 'umd-landmarks';
   out.mesh = mesh;

@@ -117,12 +117,29 @@ function pitchedRoof(B, box, shape, eave, rise, wallCol, roofCol, base) {
   }
 }
 
+// A hipped slate roof that stops at a flat top: from the eave rectangle up `rise` metres to a rectangle inset by
+// `ins` metres, then a flat cap. Used for big Georgian blocks (McKeldin).
+function mansardRoof(B, box, eave, rise, ins, col) {
+  const [cx, cz, ux, uz, L0, W0] = box, ov = 0.5, L = L0 / 2 + ov, W = W0 / 2 + ov, l = Math.max(1, L - ins), w = Math.max(1, W - ins);
+  const at = (s, t, y) => [cx + ux * s - uz * t, y, cz + uz * s + ux * t];
+  const lo = [at(-L, -W, eave), at(L, -W, eave), at(L, W, eave), at(-L, W, eave)];
+  const hi = [at(-l, -w, eave + rise), at(l, -w, eave + rise), at(l, w, eave + rise), at(-l, w, eave + rise)];
+  for (let i = 0; i < 4; i++) {
+    const a = lo[i], b = lo[(i + 1) % 4], c = hi[(i + 1) % 4], d = hi[i];
+    const e1 = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), e2 = new THREE.Vector3(...d).sub(new THREE.Vector3(...a));
+    let n = e1.cross(e2).normalize(); if (n.y < 0) n.negate();
+    B.quad([a], [b], [c], [d], n.toArray(), col);
+  }
+  B.quad([hi[0]], [hi[1]], [hi[2]], [hi[3]], [0, 1, 0], col.map(v => v * 0.92));
+}
+
 export function buildBuildings(data, heightAt, skip = new Set()) {
   const chunks = new Map(), grid = new Grid(16), records = [];
   let extruded = 0;
   const wallBase = new THREE.Color(palette.wall), hsl = {};
   wallBase.getHSL(hsl);
-  for (const b of data.buildings) {
+  for (const b0 of data.buildings) {
+    const sty = styleFor(b0), b = { ...b0, h: sty.h ?? b0.h, lv: sty.lv ?? b0.lv };
     const rings = b.rings.map(toPts), outer = rings[0];
     // level pad: median ground along the outline (sampled every ~4 m)
     const g = [];
@@ -142,7 +159,7 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
 
     const key = `${Math.floor((x0 + x1) / 2 / CHUNK)},${Math.floor((z0 + z1) / 2 / CHUNK)}`;
     if (!chunks.has(key)) chunks.set(key, new Batch());
-    const B = chunks.get(key), j = hash(b.id), sty = styleFor(b);
+    const B = chunks.get(key), j = hash(b.id);
     rec.style = sty;
     const wc = new THREE.Color(sty.wall || palette.wall), whsl = {}; wc.getHSL(whsl);
     const wall = new THREE.Color().setHSL(whsl.h + (hash(b.id + 'h') - 0.5) * 0.02, whsl.s, whsl.l + (j - 0.5) * 2 * palette.wallJitter).toArray();
@@ -155,8 +172,13 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
 
     const roofShape = b.roof || sty.pitch || null, A = area(outer);
     const box = roofShape ? obb(outer) : null;
+    const box0 = r => obb(r);
     const pitched = box && rings.length === 1 && !sty.flat && A / box[6] > (b.roof ? 0.72 : 0.86) && (b.roof || (A < 3500 && box[5] < 40));
-    if (pitched) {
+    if (sty.mansard && box0(outer)) { // Georgian slate roof: walls to the eave, slopes up to a flat top
+      const bx = box0(outer), [rise, ins] = sty.mansard;
+      for (const r of rings) walls(B, r, foot, top, base, top - base, wall, 1, style);
+      mansardRoof(B, bx, top, rise, ins, rgb(sty.roof || palette.roofPitched, 0.95));
+    } else if (pitched) {
       const rise = Math.min(box[5] / 2 * Math.tan(THREE.MathUtils.degToRad(small ? 35 : 28)), b.h * 0.45), eave = top - rise;
       for (const r of rings) walls(B, r, foot, eave, base, eave - base, wall, 1, style);
       pitchedRoof(B, box, roofShape, eave, rise, wall, rgb(sty.roof || palette.roofPitched, 0.92 + j * 0.16), base);

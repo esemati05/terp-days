@@ -10,6 +10,7 @@ import { createPlayer, input } from './player.js';
 import { installDebug } from './debug.js';
 import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
 import { buildUMD } from './landmarks/umd.js';
+import { planMall, planTerrace, groundAreas, terraceAreas, surface, mallTrees } from './landmarks/mallplan.js';
 import { createGame } from './game/game.js';
 import { createLeaves } from './leaves.js';
 import { createMinimap } from './minimap.js';
@@ -54,27 +55,32 @@ async function main() {
   const shadows = createShadows(renderer, mobile ? 1024 : 2048, mobile ? 100 : 140);
   renderer.getContext().canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); $('loading').classList.remove('done'); fail('The graphics card took a break. Reload the page to continue.'); });
 
-  bar(0.45, 'Laying the brick paths…'); await tick();
+  bar(0.45, 'Building McKeldin, brick by brick…'); await tick();
   const field = makeHeightField(data.terrain), { heightAt } = field;
+  const plan = planMall(data, heightAt);
+  data.mallPlan = plan;
+  const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)));
+  planTerrace(plan, buildings.records.find(r => r.id === plan?.mckId));
+  groundAreas(data, plan); terraceAreas(data, plan);
+  const walkAt = surface(plan, heightAt); // the walkable surface: terrain plus raised walks and terraces
+
+  bar(0.6, 'Laying the brick paths…'); await tick();
   const ground = paintGround(data, field, renderer);
   scene.add(buildTerrain(field, ground.texture));
-
-  bar(0.6, 'Building McKeldin, brick by brick…'); await tick();
-  const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)));
   const landmarks = buildLandmarks(buildings.records, heightAt);
   const umd = buildUMD({ data, records: buildings.records, heightAt });
   scene.add(buildings.group, landmarks.group, umd.mesh);
   if (umd.jetMesh) scene.add(umd.jetMesh);
 
   bar(0.8, 'Turning the leaves orange…'); await tick();
-  const trees = buildTrees(data, heightAt, buildings, ground);
+  const trees = buildTrees(data, heightAt, buildings, ground, mallTrees(data, plan));
   buildings.treePoints = trees.points;
   const sky = buildSky();
   const leaves = createLeaves(mobile ? 140 : 260);
   leaves.mesh.layers.set(1);
   scene.add(trees.group, sky.mesh, leaves.mesh);
 
-  const player = createPlayer({ camera, dom: canvas, heightAt, buildings });
+  const player = createPlayer({ camera, dom: canvas, heightAt: walkAt, buildings });
   player.extraSolids.push(...umd.solids);
   scene.add(player.rig);
   // spawn on the Mall facing Testudo, or the nearest free point
@@ -89,7 +95,7 @@ async function main() {
   const toT = Math.atan2(-(T.x - spawn[0]), -(T.z - spawn[1]));
   player.look(toT, -0.12); player.face(toT);
 
-  const game = createGame({ scene, data, player, heightAt, buildings, umd, spawn });
+  const game = createGame({ scene, data, player, heightAt: walkAt, buildings, umd, spawn });
   const minimap = createMinimap(data, field, $('minimap'));
   installTouch(canvas);
 
@@ -123,7 +129,7 @@ async function main() {
     const fc = window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     sky.update(camera.position); trees.update(camera.position);
-    leaves.update(dt, clock, camera.position, heightAt);
+    leaves.update(dt, clock, camera.position, walkAt);
     if (!titleOn) { game.update(dt, clock); place(performance.now()); minimap.draw(player.pos.x, player.pos.z, player.state.camYaw, player.state.yaw, game.markers()); }
     shadowCenter.copy(titleOn ? orbit : player.pos).addScaledVector(sunFlat, 35); // reach toward the sun for long casters
     shadows.update(scene, shadowCenter);
