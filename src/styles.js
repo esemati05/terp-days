@@ -5,16 +5,17 @@
 export const DEFAULT_STYLE = { win: 0, tex: 0, pitch: 'hipped' };
 
 export const STYLES = [
-  [/McKeldin Library/i, { pitch: null, lv: 4, mansard: [4.0, 7], stoneFloors: 1, bandFloor: 3 }], // photos: stone ground storey, white band under the top floor, slate hip roof
-  [/Jimenez/i, { pitch: null, h: 12.6, lv: 3, mansard: [4.6, 5.5], eaveOverride: true }], // photo: 3 storeys, slate roof with dormers
-  [/Edward St\.? ?John|Learning and Teaching/i, { win: 1, wall: '#a35a43', flat: true }],
-  [/Hornbake/i, { flat: true, wall: '#94503a' }],
+  [/McKeldin Library/i, { pitch: null, lv: 4, stoneFloors: 1, bandFloor: 3 }], // photos: stone ground storey, white band under the top floor; roofs from LiDAR wings (slate ring, flat core)
+  [/Jimenez/i, { pitch: null, lv: 3 }], // photo: 3 storeys under a slate roof with dormers (roof from LiDAR wings)
+  [/Edward St\.? ?John|Learning and Teaching/i, { win: 1, wall: '#a35a43', flat: true, noWings: true }], // opened 2017: newer than the LiDAR
+  [/Hornbake/i, { flat: true, wall: '#94503a', flatWings: true }],
   [/Biology.?Psychology|Bio.?Psych|Biosciences Research/i, { win: 1, wall: '#9c5440', flat: true }],
   [/Microbiology/i, {}],
   [/Stamp Student Union/i, { flat: true }],
-  [/Armory/i, { flat: true, wall: '#8f4433' }],
+  [/Armory/i, { wall: '#8f4433', roof: '#a7a9a7' }], // big light-grey metal gable over the drill hall (Google Earth)
   [/H\.? ?J\.? Patterson/i, {}],
-  [/Iribe|Physical Sciences|Brendan|A\. James Clark Hall|Edward St/i, { win: 1, flat: true }],
+  [/Administration Building/i, { roof: '#7bb0a1', forceRoof: [1, 4.2] }], // green copper hip roofs over every wing (Google Earth)
+  [/Iribe|Physical Sciences|Brendan|A\. James Clark Hall|Edward St|Pyon-Chen|Johnson-Whittle|Yahentamitsi/i, { win: 1, flat: true, noWings: true }],
   [/Garage|Parking/i, { tex: 1, wall: '#b7ada0', flat: true, win: 1 }],
   [/Stadium|Xfinity|Field House/i, { tex: 1, wall: '#c7bfb3', flat: true, win: 1 }],
 ];

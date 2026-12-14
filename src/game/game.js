@@ -175,10 +175,15 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
     let best = null, bd = 2.4;
     for (const l of limes) { const d = Math.hypot(p.x - l.x, p.z - l.z); if (d < bd) { bd = d; best = l; } }
     if (best) return { kind: 'lime', label: 'Hop on a Lime', lime: best };
-    return null;
+    let ex = null, ed = Infinity;
+    for (const f of extra) { const c = f(p); if (c && c.d < ed) { ed = c.d; ex = c; } }
+    return ex;
   }
+  const extra = [];
   function act() {
+    if (player.state.sit) { player.stand(); return; }
     if (!target || player.state.rub > 0) return;
+    if (target.run) { target.run(); return; }
     if (target.kind === 'dismount') {
       player.ride(false); const p = player.pos;
       riding.x = p.x + Math.cos(player.state.yaw) * 0.8; riding.z = p.z - Math.sin(player.state.yaw) * 0.8;
@@ -366,7 +371,8 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
 
   hud(); checkTasks();
   return {
-    update, state: S, toast,
+    update, state: S, toast, gain, save, level: () => levelFor(S.xp), extra, open, closeAll, chime,
+    progressOf: progress, riding: () => riding,
     markers: () => ({ items: items.filter(o => !o.it.hidden).map(o => [o.x, o.z]), limes: limes.filter(l => l !== riding).map(l => [l.x, l.z]), testudo: [T.x, T.z] }),
     welcome() { if (!S.welcomed) { S.welcomed = true; save(); setTimeout(() => toast(document.body.classList.contains('touch') ? '📕 You have your textbook. Tap 📕 to read it.' : '📕 You have your textbook. Press B to read it.'), 1200); setTimeout(() => toast("🐢 Testudo is waiting in front of McKeldin."), 4000); } },
   };

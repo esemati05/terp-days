@@ -42,6 +42,8 @@ class Batch {
 const NO_STYLE = [3.6, 0, 1, 0];
 const rgb = (hex, k = 1) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
 
+const signed = r => { let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+
 // Outward wall normal of edge a->b (outer rings are counter-clockwise in x/z, holes the other way; fetch_campus.py
 // orients them), so this points away from the solid for both.
 const outward = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; return [dz / L, 0, -dx / L]; };
@@ -148,10 +150,13 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
       for (let k = 0; k < n; k++) g.push(heightAt(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n));
     }
     g.sort((x, y) => x - y);
-    const base = g[g.length >> 1], foot = g[0] - 0.6, top = base + b.h;
+    const wings = !sty.noWings && b.wings && b.wings.length ? b.wings : null;   // LiDAR-fitted wings: [cx, cz, ux, uz, L, W, eave, rise, kind, capInset]
+    const eaveMin = wings ? Math.min(...wings.map(w => w[6] + (sty.flatWings && w[8] ? w[7] * 0.6 : 0))) : null;
+    const peak = wings ? Math.max(b.h, ...wings.map(w => w[6] + w[7])) : b.h;
+    const base = g[g.length >> 1], foot = g[0] - 0.6, top = base + peak;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of outer) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
-    const rec = { id: b.id, name: b.name, rings, base, top, h: b.h, box: [x0, z0, x1, z1] };
+    const rec = { id: b.id, name: b.name, rings, base, top, h: b.h, eave: eaveMin ?? b.h, wings, box: [x0, z0, x1, z1] };
     records.push(rec);
     grid.add(rec, x0, z0, x1, z1);
     if (skip.has(b.id)) continue;
@@ -165,7 +170,7 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
     const wall = new THREE.Color().setHSL(whsl.h + (hash(b.id + 'h') - 0.5) * 0.02, whsl.s, whsl.l + (j - 0.5) * 2 * palette.wallJitter).toArray();
     B.win = [sty.win ?? 0, sty.tex ?? 0, 0, 0]; // z, w: stone base height and white band height, set below once floors are known
     // facade grammar: floor height from levels, window size and rhythm varied per building
-    const small = SMALL.has(b.kind), fh = b.lv ? Math.min(5, Math.max(2.8, (b.h - 1.5) / b.lv)) : small ? 2.9 : 3.8;
+    const hFl = eaveMin ?? b.h, small = SMALL.has(b.kind), fh = b.lv ? Math.min(5, Math.max(2.8, (hFl - 1.5) / b.lv)) : small ? 2.9 : 3.8;
     const modern = sty.win === 1;
     const ww = modern ? 2.4 + hash(b.id + 'w') * 1.2 : small ? 1.0 : 1.05 + hash(b.id + 'w') * 0.3;
     const style = [fh, ww, modern ? ww + 0.25 : ww + (small ? 1.8 : 1.5 + hash(b.id + 'b') * 0.9), 0];
@@ -177,7 +182,26 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
     const box0 = r => obb(r);
     const pitchedOK = box && rings.length === 1 && !sty.flat && A / box[6] > (b.roof ? 0.72 : 0.86) && (b.roof || (A < 3500 && box[5] < 40));
     const pitched = pitchedOK;
-    if (sty.mansard && box0(outer)) { // Georgian slate roof: walls to the eave, slopes up to a flat top
+    if (wings) {
+      // walls of the real footprint up to the lowest eave; taller wings rise from there; each wing gets its own roof
+      const wt = base + eaveMin, slate = rgb(sty.roof || palette.roofPitched, 0.92 + j * 0.12), flatC = rgb(palette.roof, 0.94 + j * 0.12);
+      for (const r of rings) walls(B, r, foot, wt, base, wt - base, wall, 1, style);
+      cap(B, rings, wt - 0.05, flatC);
+      for (const w of wings) {
+        let [cx, cz, ux, uz, L, W, eave, rise, kind, ins] = w;
+        if (sty.flatWings && kind) { eave += rise * 0.6; kind = 0; }        // modern flat-roofed buildings: rooftop plant, not a pitched roof
+        if (sty.forceRoof && !kind) { kind = sty.forceRoof[0]; rise = Math.min(sty.forceRoof[1], W * 0.45); eave -= 0.5; }  // roof shape from Earth where LiDAR read flat
+        const e = base + eave, bx = [cx, cz, ux, uz, L, W];
+        if (eave > eaveMin + 0.3) {
+          const hl = L / 2, hw = W / 2, rect = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([s2, t2]) => [cx + ux * s2 - uz * t2, cz + uz * s2 + ux * t2]);
+          if (signed(rect) < 0) rect.reverse();
+          walls(B, rect, wt - 0.3, e, base, e - base, wall, 1, style);
+        }
+        if (kind === 1 || kind === 2) pitchedRoof(B, bx, kind === 1 ? 'hipped' : 'gabled', e, Math.max(0.8, rise), wall, slate, base);
+        else if (kind === 3) mansardRoof(B, bx, e, Math.max(0.8, rise), Math.min(ins || 3, W / 2 - 0.5), slate);
+        else { cap(B, [[[cx - ux * L / 2 + uz * W / 2, cz - uz * L / 2 - ux * W / 2], [cx + ux * L / 2 + uz * W / 2, cz + uz * L / 2 - ux * W / 2], [cx + ux * L / 2 - uz * W / 2, cz + uz * L / 2 + ux * W / 2], [cx - ux * L / 2 - uz * W / 2, cz - uz * L / 2 + ux * W / 2]]].map(r => signed(r) < 0 ? r.reverse() : r), e + 0.02, flatC); }
+      }
+    } else if (sty.mansard && box0(outer)) { // Georgian slate roof: walls to the eave, slopes up to a flat top
       const bx = box0(outer), [rise, ins] = sty.mansard;
       for (const r of rings) walls(B, r, foot, top, base, top - base, wall, 1, style);
       mansardRoof(B, bx, top, rise, ins, rgb(sty.roof || palette.roofPitched, 0.95));
@@ -224,13 +248,13 @@ function buildingMaterial() {
         gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
-      uniform vec3 uTrim, uBase, uGlass, uSkyMid, uMortar;
+      uniform vec3 uTrim, uBase, uGlass, uSkyMid, uMortar; uniform float uNight;
       varying vec3 vWorld, vN, vCol; varying vec4 vFac, vStyle, vWin;
       float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       void main() {
         vec3 n = normalize(vN), col = vCol;
         float u = vFac.x, v = vFac.y, top = vFac.z, kind = vFac.w;
-        float wtype = vWin.x, tex = vWin.y;
+        float wtype = vWin.x, tex = vWin.y, glow = 0.0, glowFar = 0.0, glowAll = 0.0;
         if (kind > 0.5) {
           float fw = max(fwidth(u), fwidth(v)) + 1e-4;
           float detail = 1.0 - smoothstep(0.12, 0.5, fw);                 // fade fine lines out with distance
@@ -277,6 +301,9 @@ function buildingMaterial() {
               g = mix(g, uTrim * 0.95, clamp(mun, 0.0, 1.0) * glass * detail);
               float sill = on * step(abs(cx), ww * 0.5 + 0.12) * (1.0 - smoothstep(0.0, 0.1 + fw, abs(wy + wh * 0.5 + 0.06)));
               float lint = on * step(abs(cx), ww * 0.5 + 0.18) * (1.0 - smoothstep(0.0, 0.14 + fw, abs(wy - wh * 0.5 - 0.16)));
+              float litW = step(0.42, h21(vec2(floor(u / bay) * 1.7 + 3.1, fl * 2.3 + vWorld.x * 0.013)));  // ~60 % of rooms lit
+              glow = glass * (1.0 - clamp(mun, 0.0, 1.0) * detail * 0.8) * litW * (0.75 + 0.5 * h21(vec2(fl, floor(u / bay))));
+              glowFar = on * ww * wh / (bay * fh) * 0.58 * 0.9;
               near = mix(mix(col, uTrim, clamp(frame + sill, 0.0, 1.0)), g, glass);
               near = mix(near, mix(col, uTrim, 0.5), lint * 0.7);
               far = mix(col, mix(uGlass, uTrim, 0.25), on * ww * wh / (bay * fh) * 0.9);
@@ -289,13 +316,18 @@ function buildingMaterial() {
               vec3 g = mix(uGlass * 1.1, uSkyMid, 0.45 * pow(1.0 - abs(dot(n, normalize(cameraPosition - vWorld))), 1.5));
               float mul = 1.0 - smoothstep(0.0, 0.04 + fw * 2.0, abs(fract(cx / 1.2 + 0.5) - 0.5) * 1.2);
               g = mix(g, vec3(0.12), mul * detail * 0.8);
+              float litW = step(0.35, h21(vec2(floor(u / bay) * 1.3 + 7.7, fl * 3.1 + vWorld.z * 0.011)));
+              glow = glass * (1.0 - mul * detail * 0.8) * litW; glowFar = on * ww * wh / (bay * fh) * 0.65;
               near = mix(col, g, glass);
               far = mix(col, g, on * ww * wh / (bay * fh));
             }
             col = mix(far, near, detail);
+            glowAll = mix(glowFar, glow, detail);
           }
         }
-        gl_FragColor = vec4(fog(twoTone(col, n, shadowAt(vWorld, n)), vWorld), 1.0);
+        vec3 lc = twoTone(col, n, shadowAt(vWorld, n));
+        lc += vec3(1.0, 0.72, 0.38) * glowAll * uNight * 1.35;   // warm lamplit rooms after dusk
+        gl_FragColor = vec4(fog(lc, vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });

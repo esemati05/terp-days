@@ -12,17 +12,40 @@ const R = 0.35, WALK = 4.2, SPRINT = 8, SCOOT = 11.5, TURBO = 21, STRIDE = 1.5, 
 
 export const input = { x: 0, y: 0, sprint: false, jump: false, lookX: 0, lookY: 0, frozen: false, keys: new Set() };
 
-function studentMesh(mat) {
-  const P = palette, g = [];
+// Wardrobe: what the player wears. Hats and packs unlock with class standing (wardrobe.js).
+export const DEFAULT_LOOK = { hoodie: palette.body, pants: palette.jeans, skin: palette.skin, hair: '#3a2a20', pack: palette.accent, hat: 'none', shoes: palette.shoe };
+function hatGeo(kind) {
+  const g = [], add = (geo, col) => g.push(paint(geo, col));
+  if (kind === 'beanie') { add(new THREE.SphereGeometry(0.215, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.05, 1).translate(0, 1.7, 0.01), '#c8102e');
+    add(new THREE.CylinderGeometry(0.218, 0.218, 0.07, 16).translate(0, 1.72, 0.01), '#ffd200'); add(new THREE.SphereGeometry(0.06, 8, 6).translate(0, 1.93, 0.01), '#ffd200'); }
+  if (kind === 'cap') { add(new THREE.SphereGeometry(0.21, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.45).translate(0, 1.71, 0.02), '#1e1e22');
+    add(new THREE.BoxGeometry(0.26, 0.025, 0.2).translate(0, 1.76, 0.24), '#1e1e22'); add(new THREE.BoxGeometry(0.08, 0.05, 0.02).translate(0, 1.84, -0.19), '#c8102e'); } // worn backwards
+  if (kind === 'grad') { add(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 14).translate(0, 1.79, 0.02), '#151518');
+    add(new THREE.BoxGeometry(0.5, 0.025, 0.5).rotateY(Math.PI / 4).translate(0, 1.86, 0.02), '#151518');
+    add(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 4).translate(0.24, 1.76, 0.02), '#ffd200'); add(new THREE.SphereGeometry(0.03, 6, 4).translate(0.24, 1.64, 0.02), '#ffd200'); }
+  if (kind === 'crown') { add(new THREE.CylinderGeometry(0.2, 0.19, 0.12, 12, 1, true).translate(0, 1.84, 0.01), '#f2c230');
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; add(new THREE.ConeGeometry(0.04, 0.1, 4).translate(Math.sin(a) * 0.19, 1.95, Math.cos(a) * 0.19 + 0.01), '#f2c230'); add(new THREE.SphereGeometry(0.022, 6, 4).translate(Math.sin(a) * 0.2, 1.84, Math.cos(a) * 0.2 + 0.01), k % 2 ? '#c8102e' : '#2f6fd0'); } }
+  if (kind === 'headphones') { add(new THREE.TorusGeometry(0.21, 0.025, 6, 16, Math.PI).translate(0, 1.68, 0.02), '#e6e2da');
+    for (const x of [-0.21, 0.21]) add(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 12).rotateZ(Math.PI / 2).translate(x, 1.66, 0.02), '#e6e2da'); }
+  return g;
+}
+function studentMesh(mat, look = DEFAULT_LOOK) {
+  const P = { ...palette, body: look.hoodie, skin: look.skin, accent: look.pack }, g = [];
   const add = (geo, col) => g.push(paint(geo, col));
   add(new THREE.CapsuleGeometry(0.27, 0.42, 4, 10).translate(0, 1.18, 0), P.body);              // hoodie
   add(new THREE.BoxGeometry(0.5, 0.1, 0.32).translate(0, 0.95, 0), P.body);                      // hoodie hem
   add(new THREE.SphereGeometry(0.19, 14, 10).translate(0, 1.66, 0), P.skin);                     // head
-  add(new THREE.SphereGeometry(0.205, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42).translate(0, 1.68, 0.035), '#3a2a20'); // hair
-  add(new THREE.SphereGeometry(0.19, 10, 8, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.3, Math.PI * 0.45).translate(0, 1.66, 0.02), '#3a2a20'); // hair at the back
+  add(new THREE.SphereGeometry(0.205, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42).translate(0, 1.68, 0.035), look.hair); // hair
+  add(new THREE.SphereGeometry(0.19, 10, 8, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.3, Math.PI * 0.45).translate(0, 1.66, 0.02), look.hair); // hair at the back
   add(new THREE.TorusGeometry(0.16, 0.05, 6, 12, Math.PI).rotateZ(Math.PI).rotateY(Math.PI / 2).translate(0, 1.45, 0.13), P.body); // hood
-  add(new THREE.BoxGeometry(0.4, 0.46, 0.2).translate(0, 1.2, 0.3), P.accent);                   // backpack
-  add(new THREE.BoxGeometry(0.3, 0.14, 0.06).translate(0, 1.06, 0.41), '#e0b53a');               // backpack pocket (gold)
+  if (look.pack === 'shell') {                                                                    // a Testudo shell backpack
+    add(new THREE.SphereGeometry(0.3, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1.1).rotateX(-Math.PI / 2).translate(0, 1.2, 0.26), '#4f6b3a');
+    for (const [x, y] of [[0, 1.2], [-0.13, 1.33], [0.13, 1.33], [-0.13, 1.07], [0.13, 1.07]]) add(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 6).rotateX(Math.PI / 2).translate(x, y, 0.42), '#6f8a4e');
+  } else {
+    add(new THREE.BoxGeometry(0.4, 0.46, 0.2).translate(0, 1.2, 0.3), P.accent);                   // backpack
+    add(new THREE.BoxGeometry(0.3, 0.14, 0.06).translate(0, 1.06, 0.41), '#e0b53a');               // backpack pocket (gold)
+  }
+  g.push(...hatGeo(look.hat));
   add(new THREE.BoxGeometry(0.17, 0.12, 0.06).translate(0, 1.32, -0.27), '#f0e6d2');             // chest print
   return new THREE.Mesh(mergeGeometries(g), mat);
 }
@@ -50,7 +73,15 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
   const legs = [limb(0.15, 0.62, 0.17, palette.jeans), limb(0.15, 0.62, 0.17, palette.jeans)];
   const feet = legs.map(l => { const f = new THREE.Mesh(paint(new THREE.BoxGeometry(0.16, 0.1, 0.28).translate(0, -0.66, -0.05), palette.shoe), mat); l.add(f); return f; });
   const arms = [limb(0.12, 0.55, 0.13, palette.body), limb(0.12, 0.55, 0.13, palette.body)];
-  arms.forEach(a => { const h = new THREE.Mesh(paint(new THREE.SphereGeometry(0.07, 8, 6).translate(0, -0.58, 0), palette.skin), mat); a.add(h); });
+  const hands = arms.map(a => { const h = new THREE.Mesh(paint(new THREE.SphereGeometry(0.07, 8, 6).translate(0, -0.58, 0), palette.skin), mat); a.add(h); return h; });
+  function dress(look) {
+    look = { ...DEFAULT_LOOK, ...look };
+    const nb = studentMesh(mat, look); body.geometry.dispose(); body.geometry = nb.geometry;
+    legs.forEach(l => { l.geometry.dispose(); l.geometry = paint(new THREE.BoxGeometry(0.15, 0.62, 0.17).translate(0, -0.31, 0), look.pants); });
+    feet.forEach(f => { f.geometry.dispose(); f.geometry = paint(new THREE.BoxGeometry(0.16, 0.1, 0.28).translate(0, -0.66, -0.05), look.shoes); });
+    arms.forEach(a => { a.geometry.dispose(); a.geometry = paint(new THREE.BoxGeometry(0.12, 0.55, 0.13).translate(0, -0.275, 0), look.hoodie); });
+    hands.forEach(h => { h.geometry.dispose(); h.geometry = paint(new THREE.SphereGeometry(0.07, 8, 6).translate(0, -0.58, 0), look.skin); });
+  }
   legs.forEach((l, i) => l.position.set(i ? 0.11 : -0.11, 0.82, 0));
   arms.forEach((a, i) => a.position.set(i ? 0.33 : -0.33, 1.42, 0));
   const scooter = scooterMesh(mat); scooter.visible = false;
@@ -105,6 +136,7 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     }
   }
 
+  function stand() { if (!st.sit) return; const s2 = st.sit; st.sit = null; pos.x = s2.x - Math.sin(s2.yaw) * 0.55; pos.z = s2.z - Math.cos(s2.yaw) * 0.55; }
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
   function update(dt) {
     dt = Math.min(dt, 0.05);
@@ -116,12 +148,13 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     if (keys.has('KeyS') || keys.has('ArrowDown')) my -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
-    if (input.frozen || st.rub > 0) mx = my = 0;
+    if (st.sit && !input.frozen && (Math.abs(mx) + Math.abs(my) > 0.3 || input.jump)) { stand(); input.jump = false; }
+    if (input.frozen || st.rub > 0 || st.sit) mx = my = 0;
     move.set(0, 0, 0).addScaledVector(fwd, my).addScaledVector(right, mx);
     const boost = input.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight');
     st.sprint = !st.riding && boost;
     st.turbo = st.riding && boost && !input.frozen;
-    if (input.jump && st.ground && !input.frozen) { st.vy = st.riding ? 4 : 5; st.ground = false; }
+    if (input.jump && st.ground && !input.frozen && !st.sit) { st.vy = st.riding ? 4 : 5; st.ground = false; }
     input.jump = false;
     const x0 = pos.x, z0 = pos.z;
     const mag = Math.min(1, move.length());
@@ -152,13 +185,15 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     scooter.visible = st.riding;
     flames.visible = st.riding && st.turbo && st.speed > 3; flameMat.uniforms.uT.value = performance.now() / 1000;
     if (flames.visible) flames.scale.setScalar(0.85 + Math.random() * 0.35);
-    figure.position.y = st.riding ? 0.17 : (st.ground ? Math.abs(swing) * 0.05 : 0);
+    if (st.sit) { pos.set(st.sit.x, st.sit.y, st.sit.z); st.yaw = st.sit.yaw; st.vy = 0; rig.position.copy(pos); rig.rotation.y = st.yaw; }
+    figure.position.y = st.sit ? -0.3 : st.riding ? 0.17 : (st.ground ? Math.abs(swing) * 0.05 : 0);
     figure.rotation.z = st.riding ? Math.sin(performance.now() / 600) * 0.02 : 0;
-    legs.forEach((l, i) => { l.rotation.x = st.riding ? (i ? 0.15 : -0.1) : (i ? swing : -swing) * 0.6; });
+    legs.forEach((l, i) => { l.rotation.x = st.sit ? -1.32 + (i ? 0.08 : 0) : st.riding ? (i ? 0.15 : -0.1) : (i ? swing : -swing) * 0.6; });
     const t = performance.now() / 1000;
     arms.forEach((a, i) => {
       if (st.rub > 0) { a.rotation.x = -1.3 + (i ? Math.sin(t * 18) * 0.25 : 0); a.rotation.z = 0; }
       else if (st.riding) { a.rotation.x = -1.05; a.rotation.z = i ? 0.25 : -0.25; }
+      else if (st.sit) { a.rotation.x = -0.55; a.rotation.z = i ? 0.12 : -0.12; }
       else { a.rotation.x = (i ? -swing : swing) * 0.55; a.rotation.z = i ? 0.08 : -0.08; }
     });
 
@@ -173,7 +208,7 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     rig.visible = st.camDist > 1.2;
     camera.lookAt(pivot);
     const fov = (camera.aspect < 1 ? 75 : 55) + ((st.sprint || st.riding) && moved > 0 ? 5 * Math.min(1, sp / SCOOT) + (st.turbo ? 8 * Math.min(1, sp / TURBO) : 0) : 0);
-    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix(); }
+    if (!window.toolkit?.lockFov && Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix(); }
   }
 
   return {
@@ -182,5 +217,6 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },
     face(yaw) { st.yaw = yaw; },
     ride(on) { st.riding = on; st.speed = 0; },
+    dress, sit(b) { st.sit = { x: b.x, y: b.y, z: b.z, yaw: b.yaw }; st.sitT = 0; st.camYaw = b.yaw + 0.5; }, stand,
   };
 }

@@ -8,10 +8,10 @@ import * as THREE from 'three';
 import { palette } from './look.js';
 import { toPts, rng } from './geom.js';
 
-const AREA_ORDER = ['grass', 'park', 'wood', 'pitch', 'paving', 'water', 'concrete', 'brick'];
-const NO_TREES = new Set(['pitch', 'paving', 'water', 'concrete', 'brick']);
+const AREA_ORDER = ['grass', 'park', 'wood', 'pitch', 'paving', 'water', 'concrete', 'brick', 'plaza'];
+const NO_TREES = new Set(['pitch', 'paving', 'water', 'concrete', 'brick', 'plaza']);
 
-function paint(ctx, data, field, s, mask) {
+function paint(ctx, data, field, s, mask, paths = true) {
   const { x0, z0 } = field, X = x => (x - x0) * s, Z = z => (z - z0) * s;
   const ring = r => { ctx.moveTo(X(r[0][0]), Z(r[0][1])); for (const p of r) ctx.lineTo(X(p[0]), Z(p[1])); ctx.closePath(); };
   for (const k of AREA_ORDER) {
@@ -20,8 +20,8 @@ function paint(ctx, data, field, s, mask) {
     for (const a of data.areas) if (a.k === k) {
       ctx.beginPath(); a.rings.map(toPts).forEach(ring); ctx.fill('evenodd');
       if (!mask && a.rings_pattern) { // radial brick: concentric courses round the sundial
-        const [cx, cz] = a.rings_pattern; ctx.save(); ctx.clip('evenodd'); ctx.strokeStyle = 'rgba(70,30,20,0.28)'; ctx.lineWidth = Math.max(0.6, 0.07 * s);
-        for (let r = 0.5; r < 14; r += 0.45) { ctx.beginPath(); ctx.arc(X(cx), Z(cz), r * s, 0, 6.283); ctx.stroke(); }
+        const [cx, cz] = a.rings_pattern; ctx.save(); ctx.clip('evenodd'); ctx.strokeStyle = k === 'plaza' ? 'rgba(150,80,60,0.35)' : 'rgba(70,30,20,0.28)'; ctx.lineWidth = Math.max(0.6, (k === 'plaza' ? 0.25 : 0.07) * s);
+        for (let r = 0.5; r < 24; r += k === 'plaza' ? 3.5 : 0.45) { ctx.beginPath(); ctx.arc(X(cx), Z(cz), r * s, 0, 6.283); ctx.stroke(); }
         ctx.restore();
       } else if (!mask && k === 'brick') { // brick courses
         ctx.save(); ctx.clip('evenodd'); ctx.strokeStyle = 'rgba(70,30,20,0.18)'; ctx.lineWidth = Math.max(0.5, 0.05 * s);
@@ -30,6 +30,7 @@ function paint(ctx, data, field, s, mask) {
       }
     }
   }
+  if (!paths) return;
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const k of ['road', 'path', 'steps']) {
     ctx.strokeStyle = mask ? '#fff' : palette[k];
@@ -95,5 +96,11 @@ export function paintGround(data, field, renderer) {
     const i = Math.floor(x - field.x0), j = Math.floor(z - field.z0);
     return i < 0 || j < 0 || i >= m.width || j >= m.height || px[(j * m.width + i) * 4] > 127;
   };
-  return { texture: tex, blocked };
+  // a second mask without walks: real (LiDAR) trees may stand beside a walk with their crown over it
+  const m2 = document.createElement('canvas'); m2.width = m.width; m2.height = m.height;
+  const mc2 = m2.getContext('2d', { willReadFrequently: true }); paint(mc2, data, field, 1, true, false);
+  const px2 = mc2.getImageData(0, 0, m2.width, m2.height).data;
+  const hardBlocked = (x, z) => { const i = Math.floor(x - field.x0), j = Math.floor(z - field.z0); return i < 0 || j < 0 || i >= m2.width || j >= m2.height || px2[(j * m2.width + i) * 4] > 127; };
+  const onRoad = (x, z) => blocked(x, z) && !hardBlocked(x, z);
+  return { texture: tex, blocked, hardBlocked, onRoad };
 }

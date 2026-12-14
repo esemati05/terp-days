@@ -41,7 +41,7 @@ export function planMall(data, heightAt) {
   let mallX1 = -Infinity, mallX0 = Infinity;
   for (let i = 0; i < mall.rings[0].length; i += 2) { mallX1 = Math.max(mallX1, mall.rings[0][i]); mallX0 = Math.min(mallX0, mall.rings[0][i]); }
   const plan = {
-    fz, poolW: 5.6, walkW: 3.4,
+    fz, poolW: 4.8, walkW: 2.4,
     x0: x0 + 2,                      // first pool starts just east of the planter
     xe: mallX1 - 48,                 // last pool ends here; the east plaza follows
     sundial: findSundial(data, x0, fz) || [x0 - 14, fz, 12],  // brick circle centre and radius
@@ -49,7 +49,10 @@ export function planMall(data, heightAt) {
     mallX0, mallX1,
   };
   plan.planter = [(plan.sundial[0] + plan.sundial[2] + 2 + x0) / 2, fz];
-  plan.plazaX1 = plan.xe + 20;
+  // Measured in Google Earth against the sundial's centre: the pools run to +99.5 m, then a paved plaza 13.7 m wide
+  // with a rounded east end reaches +125.6 m, where the radial walks meet (the OSM fountain polygon runs too far).
+  if (plan.sundial) { plan.xe = plan.sundial[0] + 99.5; plan.x0 = plan.sundial[0] + 23.5; }
+  plan.plazaX1 = plan.xe + 26.1; plan.plazaHalf = 6.85;
   plan.half = plan.poolW / 2 + 0.5 + plan.walkW;      // half width of the fountain corridor
   plan.pools = [];
   const n = 5, L = (plan.xe - plan.x0) / n;
@@ -86,8 +89,11 @@ export function groundAreas(data, plan) {
   data.areas = data.areas.filter(a => !(a.name && /McKeldin Mall fountain/i.test(a.name)));
   const { fz, half } = plan;
   data.areas.push({ k: 'concrete', rings: [rect(plan.x0 - 6, fz - half - 0.6, plan.xe, fz + half + 0.6)] });
-  data.areas.push({ k: 'concrete', rings: [rect(plan.xe, fz - 13, plan.plazaX1, fz + 13)] });
-  data.areas.push({ k: 'brick', rings: [rect(plan.xe + 5, fz - 4.5, plan.plazaX1 - 4, fz + 4.5)] });
+  { const R = plan.plazaHalf, cx = plan.plazaX1 - R, ring = [plan.xe, fz - R, cx, fz - R];
+    for (let k = 1; k < 12; k++) { const a = -Math.PI / 2 + Math.PI * k / 12; ring.push(cx + Math.cos(a) * R, fz + Math.sin(a) * R); }
+    ring.push(cx, fz + R, plan.xe, fz + R);
+    data.areas.push({ k: 'concrete', rings: [ring] }); }
+  data.areas.push({ k: 'brick', rings: [rect(plan.xe + 4.4, fz - 2, plan.xe + 17.2, fz + 2)] });
   const [sx, sz, sr] = plan.sundial;
   data.areas.push({ k: 'concrete', rings: [circle(sx, sz, sr + 2.2)] });
   data.areas.push({ k: 'brick', rings: [circle(sx, sz, sr)], rings_pattern: [sx, sz] });
@@ -121,7 +127,7 @@ export function straightenMallWalks(data, plan) {
     const along = (zm > edgeN - 22 && zm < edgeN + 4) || (zm > edgeS - 14 && zm < edgeS + 4);
     return !(ew > 0.6 * len && len > 15 && along && xmin > plan.mallX0 + 10 && xmax < plan.mallX1 + 15);
   });
-  plan.walkN = edgeN - 6.5; plan.walkS = edgeS + 6.5;
+  plan.walkN = edgeN - 6.5; plan.walkS = edgeS + 6.5; plan.walkX = [x0, x1];
   for (const z of [plan.walkN, plan.walkS]) data.paths.push({ k: 'path', w: 5, p: [x0, z, (x0 + x1) / 2, z, x1, z] });
 }
 
@@ -147,7 +153,7 @@ export function surface(plan, heightAt) {
       if (next && x > p.b - 2.4) return Math.max(g, p.y + (next.y - p.y) * (x - (p.b - 2.4)) / 2.4);
       return Math.max(g, p.y);
     }
-    if (Math.abs(z - fz) <= 13 && x > plan.xe && x <= plan.plazaX1) { // east plaza: eases down from the last pool to the lawn
+    if (Math.abs(z - fz) <= plan.plazaHalf && x > plan.xe && x <= plan.plazaX1 && Math.hypot(Math.max(0, x - (plan.plazaX1 - plan.plazaHalf)), z - fz) <= plan.plazaHalf) { // east plaza: eases down from the last pool to the lawn
       const y0 = plan.pools[plan.pools.length - 1].y, y1 = heightAt(plan.plazaX1, z), k = (x - plan.xe) / (plan.plazaX1 - plan.xe);
       return Math.max(g, y0 + (y1 - y0) * k);
     }
@@ -177,11 +183,25 @@ export function mallTrees(data, plan) {
     const ax = m[i], az = m[i + 1], bx = m[(i + 2) % m.length], bz = m[(i + 3) % m.length];
     const L = Math.hypot(bx - ax, bz - az); if (L < 20 || Math.abs(bx - ax) < L * 0.8) continue; // long east-west edges only
     const cz = (az + bz) / 2, out1 = cz < plan.fz ? -1 : 1;                                    // outward = away from the axis
-    for (let t = 5; t < L - 4; t += 8 + rnd() * 3) {
+    for (let t = 4; t < L - 3; t += 7 + rnd() * 3) {
       const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L;
       if (x < plan.mallX0 + 30) continue;                                                          // keep McKeldin's view open
-      for (const off of [1.8 + rnd() * 1.2, 10.8 + rnd() * 1.5, 16.5 + rnd() * 3]) out.push([x + (rnd() - 0.5) * 3, z + out1 * off, 0, 2.0 + rnd() * 0.6]);
+      for (const off of [1.8 + rnd() * 1.2, 10.8 + rnd() * 1.5, 17 + rnd() * 3, 24 + rnd() * 4]) out.push([x + (rnd() - 0.5) * 3, z + out1 * off, 0, 2.6 + rnd() * 0.9]); // big old oaks (Google Earth)
     }
   }
   return out;
+}
+
+// Brick forecourts seen in Google Earth: a half-circle of brick before the Administration Building's west front.
+export function forecourts(data, records) {
+  // Hornbake Plaza: a round plaza of salmon paving with circular patterns, measured in Google Earth's top view
+  { const cx = -15.3, cz = -110.8, r = 21, ring = []; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; ring.push(cx + Math.cos(a) * r, cz + Math.sin(a) * r); }
+    data.areas.push({ k: 'plaza', rings: [ring], rings_pattern: [cx, cz], name: 'Hornbake Plaza' }); }
+  const admin = records.find(r => r.name && /Administration Building/i.test(r.name));
+  if (admin) {
+    const o = admin.rings[0]; let cz = 0; for (const p of o) cz += p[1]; cz /= o.length;
+    const x = Math.min(...o.filter(p => Math.abs(p[1] - cz) < 12).map(p => p[0]));
+    const ring = []; for (let i = 0; i <= 24; i++) { const a = Math.PI / 2 + i / 24 * Math.PI; ring.push(x + Math.cos(a) * 15, cz + Math.sin(a) * 15); }
+    data.areas.push({ k: 'brick', rings: [ring], rings_pattern: [x, cz] });
+  }
 }

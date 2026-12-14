@@ -35,7 +35,7 @@ function part(geo, color, tint, smoothFrom = null) {
 
 function prototypes() {
   const trunk = new THREE.Color(palette.trunk), white = new THREE.Color(1, 1, 1);
-  const stem = h => part(new THREE.CylinderGeometry(0.14, 0.22, h, 6).translate(0, h / 2, 0), trunk, 0);
+  const stem = h => part(new THREE.CylinderGeometry(0.09, 0.15, h, 6).translate(0, h / 2, 0), trunk, 0);
   const blob = (r, x, y, z) => part(new THREE.IcosahedronGeometry(r, 0).scale(1, 0.85, 1).translate(x, y, z), white, 1, new THREE.Vector3(0, 4.0, 0));
   const broad = mergeGeometries([stem(3.2), blob(2.5, 0, 4.4, 0), blob(1.7, 1.3, 3.6, 0.6), blob(1.6, -1.1, 3.8, -0.7), blob(1.5, 0.2, 5.6, 0.9), blob(1.4, -0.6, 4.2, 1.3)]);
   const cone = (r, h, y) => part(new THREE.ConeGeometry(r, h, 7).translate(0, y, 0), white, 1);
@@ -44,12 +44,12 @@ function prototypes() {
 }
 
 export function buildTrees(data, heightAt, buildings, ground, extra = []) {
-  const r = rng(42), pts = [];
+  const r = rng(42), pts = [], real = data.trees2 || null;
   const inBuilding = (x, z) => buildings.grid.at(x, z).some(b => inside(b.rings, x, z));
   const free = (x, z) => !ground.blocked(x, z) && ![[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].some(([a, b]) => inBuilding(x + a, z + b));
   for (let i = 0; i < data.trees.length; i += 2) if (!inBuilding(data.trees[i], data.trees[i + 1])) pts.push([data.trees[i], data.trees[i + 1], r() < 0.08 ? 1 : 0]);
 
-  for (const p of extra) if (!inBuilding(p[0], p[1]) && !ground.blocked(p[0], p[1])) pts.push([p[0], p[1], p[2] || 0, p[3]]);
+  if (!real) for (const p of extra) if (!inBuilding(p[0], p[1]) && !ground.blocked(p[0], p[1])) pts.push([p[0], p[1], p[2] || 0, p[3]]);
   // clustered scatter: jittered grid, kept where a low-frequency noise field is high (groves) and the ground is free
   const ph = [r() * 6.3, r() * 6.3, r() * 6.3];
   const grove = (x, z) => (Math.sin(x / 37 + ph[0]) + Math.sin(z / 29 + ph[1]) + Math.sin((x + z) / 53 + ph[2])) / 3;
@@ -62,6 +62,22 @@ export function buildTrees(data, heightAt, buildings, ground, extra = []) {
       pts.push([px, pz, r() < conifers ? 1 : 0]);
     }
   };
+  // Real trees measured by the 2014 LiDAR (x, z, height, crown radius): use them instead of any rule-based scatter.
+  if (real) {
+    for (let i = 0; i < real.length; i += 4) {
+      let [x, z, h, cr] = [real[i], real[i + 1], real[i + 2], real[i + 3]];
+      if (inBuilding(x, z) || ground.hardBlocked(x, z)) continue;
+      // a canopy peak over a walk: the trunk stands beside it (the LiDAR sees the crown, not the trunk)
+      if (ground.blocked(x, z)) {
+        let ok = false;
+        for (let k = 1; k <= 16 && !ok; k++) { const a = k * 2.4, d = 0.6 + k * 0.25, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (!ground.blocked(px, pz) && !inBuilding(px, pz)) { x = px; z = pz; ok = true; } }
+        if (!ok) continue;
+      }
+      const con = cr < 4.6 && cr < h * 0.32 && r() < 0.35; // narrow, tall crowns read as evergreens; the broad ones never
+      pts.push([x, z, con ? 1 : 0, con ? Math.min(1.7, Math.max(0.6, cr / 2.0)) : Math.min(4.2, Math.max(0.6, cr / 2.9)), con ? Math.min(2.6, Math.max(0.8, h / 7.5)) : Math.min(4.2, Math.max(0.8, h / 6.8))]); // broad prototype: ~3 m crown radius, ~6.8 m tall
+    }
+  }
+  if (!real) {
   // OSM maps few of campus's trees: line the walks that cross lawns, and dot the lawns with loose groves
   const lawnRings = data.areas.filter(a => (a.k === 'grass' || a.k === 'park') && !/McKeldin Mall/i.test(a.name || '')).map(a => a.rings.map(toPts));
   const onLawn = (x, z) => lawnRings.some(rs => inside(rs, x, z));
@@ -81,6 +97,7 @@ export function buildTrees(data, heightAt, buildings, ground, extra = []) {
     if (a.k === 'wood') scatter(a.rings.map(toPts), 8, -0.35, 0.35);
   }
 
+  }
   // one InstancedMesh per prototype per cell
   const protos = prototypes(), material = solidMaterial(), cells = new Map();
   for (const p of pts) {
@@ -94,10 +111,10 @@ export function buildTrees(data, heightAt, buildings, ground, extra = []) {
   for (const lists of cells.values()) lists.forEach((list, kind) => {
     if (!list.length) return;
     const mesh = new THREE.InstancedMesh(protos[kind], material, list.length);
-    list.forEach(([x, z, , big], i) => {
-      const s = big || 0.75 + r() * 0.55;
+    list.forEach(([x, z, , big, tall], i) => {
+      const s = big || 0.75 + r() * 0.55, sy = tall || s * (0.9 + r() * 0.25);
       q.setFromAxisAngle(up, r() * Math.PI * 2);
-      m4.compose(new THREE.Vector3(x, heightAt(x, z) - 0.15, z), q, new THREE.Vector3(s, s * (0.9 + r() * 0.25), s));
+      m4.compose(new THREE.Vector3(x, heightAt(x, z) - 0.15, z), q, new THREE.Vector3(s, sy, s));
       mesh.setMatrixAt(i, m4);
       col.copy(kind ? conifer : crowns[Math.floor(r() * crowns.length)]).offsetHSL((r() - 0.5) * 0.03, (r() - 0.5) * 0.1, (r() - 0.5) * 0.08);
       mesh.setColorAt(i, col);

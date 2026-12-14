@@ -14,15 +14,15 @@ export const palette = {
   // UMD: Georgian red brick, cream trim, dark slate roofs (DESIGN.md)
   wall: '#9a4a36',        // red brick; each building jitters a little around this
   wallJitter: 0.035,
-  roof: '#5b5652',        // flat roofs (dark membrane / slate)
-  roofPitched: '#4a4744', // slate
+  roof: '#aeaba4',        // flat roofs: pale membrane (Google Earth)
+  roofPitched: '#58616b', // blue-grey slate (Google Earth)
   trim: '#ede3cf',        // cream cornices, sills, window frames
   base: '#7d3b2c',        // darker brick water table
   glass: '#3c4a52',       // window glass, slightly teal
   mortar: '#c9b9a3',
   // ground paint: tired autumn lawns, brick walks, asphalt
   ground: '#87914f', grass: '#7e9447', park: '#7a9145', wood: '#6f7f3c', pitch: '#6f9a45',
-  water: '#3d5a6b', path: '#cfc5b2', road: '#6d6863', steps: '#bfb4a2', paving: '#8f8a83', concrete: '#d4cab7', brick: '#a4563f',
+  water: '#3d5a6b', path: '#cfc5b2', road: '#6d6863', steps: '#bfb4a2', paving: '#8f8a83', concrete: '#d4cab7', brick: '#a4563f', plaza: '#d2b49c',
   leaves: ['#b8432f', '#d9772b', '#e3b23c', '#c9562b', '#9e3324', '#e8a33a'],
   // trees: fall crowns (most turned, a few still green); hue/value jittered per tree
   crowns: ['#b8432f', '#d9772b', '#e3b23c', '#c9562b', '#e0952f', '#a8392a', '#6e8b3d', '#d6a33a'],
@@ -56,7 +56,7 @@ export const U = {
   uFog: { value: new THREE.Vector4(...palette.fog) }, uFogDesat: { value: palette.fogDesat },
   uGrade: { value: v3(palette.grade) }, uLift: { value: v3(palette.lift) }, uTime: { value: 0 },
   uShadowMap: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowTexel: { value: 1 / 2048 },
-  uSkyTop: { value: lin(palette.skyTop) }, uSkyMid: { value: lin(palette.skyMid) }, uSunColor: { value: lin(palette.sun) },
+  uNight: { value: 0 }, uSkyTop: { value: lin(palette.skyTop) }, uSkyMid: { value: lin(palette.skyMid) }, uSunColor: { value: lin(palette.sun) },
 };
 
 // Two-tone lighting. One sun; each fragment is lit or in shade with a tight terminator. Shade multiplies the

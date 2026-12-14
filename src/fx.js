@@ -47,13 +47,21 @@ function emoteTexture(kind) {
     for (const [cx, cy, a0] of [[24, 24, 0], [104, 24, Math.PI / 2], [104, 104, Math.PI], [24, 104, Math.PI * 1.5]]) {
       g.beginPath(); g.arc(cx, cy, 34, a0 + 0.12, a0 + Math.PI / 2 - 0.12); g.stroke();
     }
+  } else if (kind === 'heart') {
+    g.fillStyle = '#e0354a'; g.beginPath(); g.moveTo(64, 100);
+    g.bezierCurveTo(14, 66, 26, 22, 64, 46); g.bezierCurveTo(102, 22, 114, 66, 64, 100); g.fill();
+  } else if (kind === 'acorn') {
+    g.fillStyle = '#a8682c'; g.beginPath(); g.ellipse(64, 74, 26, 30, 0, 0, 6.283); g.fill();
+    g.fillStyle = '#6b4320'; g.beginPath(); g.ellipse(64, 50, 32, 16, 0, Math.PI, 0); g.fill(); g.fillRect(32, 48, 64, 8); g.fillRect(61, 24, 6, 14);
+  } else if (kind === 'note') {
+    g.fillStyle = '#5a4a8a'; g.font = 'bold 86px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('♪', 64, 70);
   } else {
     g.fillStyle = '#d98a1f'; g.font = 'bold 90px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 64, 70);
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 export function createEmotes(scene, n = 10) {
-  const tex = { anger: emoteTexture('anger'), wow: emoteTexture('wow') }, pool = [];
+  const tex = Object.fromEntries(['anger', 'wow', 'heart', 'acorn', 'note'].map(k => [k, emoteTexture(k)])), pool = [];
   for (let i = 0; i < n; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.anger, transparent: true, depthTest: false }));
     s.visible = false; s.renderOrder = 10; s.layers.set(1); scene.add(s); pool.push({ s, t: 0, who: null });

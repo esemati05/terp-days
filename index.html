@@ -139,8 +139,43 @@
   body.touch #minimap { width: 110px; height: 110px; }
   body.touch #hud-level { min-width: 150px; padding: 8px 12px; }
   body.touch #place { top: 104px; left: 14px; transform: none; font-size: 13px; }
-  body.touch #toasts { top: 146px; font-size: 13px; }
+  body.touch #toasts { top: 172px; font-size: 13px; }
   body.touch #buttons small { display: none; }
+
+  /* sky chip: time of day and weather */
+  #skychip { top: 14px; right: 176px; z-index: 6; padding: 6px 12px; border-radius: 999px; border: 0; background: rgb(244 234 213 / .88); font: inherit; font-size: 13px; cursor: pointer; box-shadow: 0 3px 12px rgb(40 20 10 / .2); }
+  #skypop { top: 52px; right: 176px; padding: 12px 14px; border-radius: 14px; background: rgb(244 234 213 / .97); box-shadow: 0 6px 22px rgb(40 20 10 / .3); display: none; width: 250px; font-size: 13px; }
+  #skypop.show { display: block; }
+  #skypop h4 { margin: 4px 0 6px; font-weight: normal; font-style: italic; color: var(--red); }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .seg button { border: 1px solid rgb(59 42 32 / .25); background: transparent; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .seg button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  body.touch #skychip { top: 136px; right: 14px; font-size: 12px; }
+  body.touch #skypop { top: 172px; right: 14px; }
+  /* wardrobe */
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+  .swatches button { width: 38px; height: 38px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; font-size: 18px; position: relative; background: #ddd; }
+  .swatches button.on { border-color: var(--ink); }
+  .swatches button.locked { opacity: .45; cursor: not-allowed; }
+  .swatches button.locked::after { content: '🔒'; position: absolute; right: -6px; bottom: -6px; font-size: 13px; }
+  .swatches button.wide { width: auto; border-radius: 999px; padding: 0 12px; background: rgb(255 255 255 / .6); font: inherit; font-size: 13px; }
+  #wardrobe .row h3 { margin: 6px 0 0; font-weight: normal; font-style: italic; color: var(--red); font-size: 15px; }
+  /* photo mode */
+  body.photo .hud, body.photo #film { visibility: hidden !important; }
+  #photobar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 16; display: none; gap: 8px; padding: 8px; border-radius: 999px; background: rgb(244 234 213 / .94); box-shadow: 0 6px 22px rgb(40 20 10 / .35); }
+  body.photo #photobar { display: flex; }
+  #photobar button { border: 0; background: transparent; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  #photobar button.primary { background: var(--red); color: #fff; }
+  #photohint { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 16; display: none; padding: 6px 14px; border-radius: 999px; background: rgb(30 18 10 / .5); color: var(--paper); font-size: 12px; }
+  body.photo #photohint { display: block; }
+  #flash { position: fixed; inset: 0; z-index: 17; background: #fff; opacity: 0; pointer-events: none; transition: opacity .5s; }
+  #flash.on { opacity: .8; transition: none; }
+  #view.f-bw { filter: grayscale(1) contrast(1.08); } #view.f-warm { filter: sepia(.35) saturate(1.15) contrast(1.05); } #view.f-faded { filter: contrast(.85) brightness(1.08) saturate(.8) sepia(.15); }
+  #tip { max-width: 340px; font-size: 13px; opacity: .75; min-height: 3em; transition: opacity .5s; }
+  .ach { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 6px; }
+  .ach div { padding: 6px 8px; border-radius: 10px; background: rgb(59 42 32 / .07); font-size: 12px; opacity: .55; }
+  .ach div.got { opacity: 1; background: rgb(224 181 58 / .25); }
+  .ach b { display: block; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -155,6 +190,8 @@
 <div id="prompt" class="hud"></div>
 <div id="hint" class="hud">Click to look · WASD walk · Shift run (turbo on a Lime) · Space jump · E interact · L Lime</div>
 <div id="buttons" class="hud">
+  <button id="btn-photo" title="Photo mode (P)">📷<small>P</small></button>
+  <button id="btn-wardrobe" title="Wardrobe (C)">👕<small>C</small></button>
   <button id="btn-lime" title="Summon a Lime (L)">🛴<small>L</small></button>
   <button id="btn-journal" title="Journal (J)">🗒️<small>J</small></button>
   <button id="btn-book" title="Textbook (B)">📕<small>B</small></button>
@@ -167,6 +204,12 @@
   <button id="t-run" class="tbtn" aria-label="Run">🏃</button>
 </div>
 <div id="stick"><div class="knob"></div></div>
+<button id="skychip" class="hud">🕓 Golden hour</button>
+<div id="skypop" class="hud"><h4>Time of day</h4><div class="seg" id="seg-time"><button data-v="golden">Golden hour</button><button data-v="morning">Morning</button><button data-v="noon">Midday</button><button data-v="dusk">Dusk</button><button data-v="night">Night</button><button data-v="running">Let time pass</button></div>
+  <h4>Weather</h4><div class="seg" id="seg-weather"><button data-v="clear">Clear</button><button data-v="breezy">Breezy</button><button data-v="drizzle">Drizzle</button><button data-v="fog">Fog</button></div></div>
+<div id="photobar"><button id="ph-filter">Filter: Warm</button><button id="ph-frame">Frame: Polaroid</button><button id="ph-snap" class="primary">📸 Snap</button><button id="ph-link">🔗 Copy link to this spot</button><button id="ph-done">Done</button></div>
+<div id="photohint">Drag to look around · scroll or pinch to zoom · Esc to leave</div>
+<div id="flash"></div>
 <div id="credit" class="hud">© OpenStreetMap contributors</div>
 
 <div id="bag" class="modal"><div class="card"><button class="close" aria-label="Close">×</button>
@@ -183,6 +226,8 @@
   <h2>Journal</h2><p id="journal-level" class="hint"></p>
   <div class="cols"><div><h3>Things to do</h3><ul id="journal-tasks"></ul></div><div><h3>Class standing</h3><ul id="journal-levels"></ul></div></div>
   <p class="keys">E interact · F offering · L summon a Lime · Shift turbo on a Lime · B textbook · I bag · J journal · Shift run · Space jump · Esc close</p>
+  <div class="cols"><div><h3>Today's challenges</h3><ul id="journal-daily"></ul></div><div><h3>Achievements</h3><p id="journal-achn" class="hint" style="margin:4px 0"></p></div></div>
+  <div class="ach" id="journal-ach"></div>
   <button id="reset">Start over</button>
 </div></div>
 
@@ -195,7 +240,25 @@
   <div class="fine">Fan-made and unofficial. Not affiliated with the University of Maryland.<br>Map data © OpenStreetMap contributors</div>
 </div>
 
-<div id="loading"><div class="leaf">🍁</div><div class="track"><div id="bar"></div></div><div id="status">Raking the leaves…</div></div>
+<div id="wardrobe" class="modal"><div class="card"><button class="close" aria-label="Close">×</button>
+  <h2>Wardrobe</h2><p class="hint">Dress your Terp. More unlocks as your class standing goes up.</p>
+  <div id="wardrobe-rows"></div></div></div>
+
+<div id="loading"><div class="leaf">🍁</div><div class="track"><div id="bar"></div></div><div id="status">Raking the leaves…</div><div id="tip"></div></div>
+<script>
+  // loading tips, cycled while the campus builds (plain script so it runs before the modules load)
+  (function () {
+    var tips = ['Tip: rub Testudo\'s nose for luck. You can rub it as many times as you like.', 'Tip: press L (or tap 🛴) to summon a Lime. Hold Shift for turbo.',
+      'Tip: don\'t whiz past people on a Lime. Too close and that stretch earns no XP.', 'Tip: you can jump in the fountain. Nobody will stop you.',
+      'Tip: squirrels love you if you stand still and press E nearby.', 'Tip: stand in the frisbee\'s path on the Mall to catch it.',
+      'Tip: sit on a bench and watch campus go by.', 'Tip: P opens photo mode. Snap one, or copy a link to the spot you\'re standing in.',
+      'Tip: open the journal (J) for today\'s three challenges.', 'Tip: tap the clock at the top to change the time of day and the weather.',
+      'Tip: follow the campus tour and listen in at each stop.', 'Tip: your class standing unlocks hats in the wardrobe (C).'];
+    var i = Math.floor(Math.random() * tips.length), el = document.getElementById('tip');
+    function next() { if (!el) return; el.style.opacity = 0; setTimeout(function () { el.textContent = tips[i++ % tips.length]; el.style.opacity = .75; }, 450); }
+    next(); var h = setInterval(function () { if (document.getElementById('loading').classList.contains('done')) clearInterval(h); else next(); }, 4200);
+  })();
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

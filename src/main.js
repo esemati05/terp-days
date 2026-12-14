@@ -10,7 +10,7 @@ import { createPlayer, input } from './player.js';
 import { installDebug } from './debug.js';
 import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
 import { buildUMD } from './landmarks/umd.js';
-import { planMall, planTerrace, groundAreas, terraceAreas, surface, mallTrees, poolAt, straightenMallWalks } from './landmarks/mallplan.js';
+import { planMall, planTerrace, groundAreas, terraceAreas, surface, mallTrees, poolAt, straightenMallWalks, forecourts } from './landmarks/mallplan.js';
 import { createGame } from './game/game.js';
 import { createLeaves } from './leaves.js';
 import { createMinimap } from './minimap.js';
@@ -19,6 +19,8 @@ import { createShadows } from './shadows.js';
 import { createNPCs } from './npcs.js';
 import { createSplashes, createEmotes, createDebris } from './fx.js';
 import { U } from './look.js';
+import { createClock } from './daytime.js';
+import { createExtras } from './extras.js';
 import { toPts, inside, area } from './geom.js';
 
 const $ = id => document.getElementById(id);
@@ -64,7 +66,7 @@ async function main() {
   const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)));
   planTerrace(plan, buildings.records.find(r => r.id === plan?.mckId), heightAt);
   straightenMallWalks(data, plan);
-  groundAreas(data, plan); terraceAreas(data, plan);
+  groundAreas(data, plan); terraceAreas(data, plan); forecourts(data, buildings.records);
   const walkAt = surface(plan, heightAt); // the walkable surface: terrain plus raised walks and terraces
 
   bar(0.6, 'Laying the brick paths…'); await tick();
@@ -84,6 +86,7 @@ async function main() {
   const leaves = createLeaves(mobile ? 140 : 260);
   leaves.mesh.layers.set(1);
   scene.add(trees.group, sky.mesh, leaves.mesh);
+  const day = createClock(sky.mesh); scene.add(day.rain);
 
   const player = createPlayer({ camera, dom: canvas, heightAt: walkAt, buildings });
   player.extraSolids.push(...umd.solids);
@@ -96,14 +99,18 @@ async function main() {
     const r = k * 0.8, x = want[0] + Math.cos(a) * r, z = want[1] + Math.sin(a) * r;
     if (!buildings.grid.at(x, z).some(b => inside(b.rings, x, z)) && Math.hypot(x - T.x, z - T.z) > 6) { spawn = [x, z]; break; }
   }
+  // a shared link (?spot=x,z,yaw) starts you where the sender was standing
+  const spot = (qs.get('spot') || '').split(',').map(Number);
+  if (spot.length === 3 && spot.every(Number.isFinite) && Math.abs(spot[0]) < 3000 && Math.abs(spot[1]) < 3000) spawn = [spot[0], spot[1]];
   player.go(...spawn);
-  const toT = Math.atan2(-(T.x - spawn[0]), -(T.z - spawn[1]));
+  const toT = spot.length === 3 && Number.isFinite(spot[2]) ? spot[2] : Math.atan2(-(T.x - spawn[0]), -(T.z - spawn[1]));
   player.look(toT, -0.12); player.face(toT);
 
-  const npcs = createNPCs({ scene, data, plan, walkAt, ground, buildings, mobile });
+  const npcs = createNPCs({ scene, data, plan, walkAt, ground, buildings, mobile, testudo: T });
   const splashes = createSplashes(scene), emotes = createEmotes(scene), debris = createDebris(scene);
   const game = createGame({ scene, data, player, heightAt: walkAt, buildings, umd, spawn, npcs, emotes, splashes, poolAt: (x, z) => poolAt(plan, x, z) });
   const minimap = createMinimap(data, field, $('minimap'));
+  const extras = createExtras({ scene, camera, canvas, renderNow: () => renderer.render(scene, camera), player, game, npcs, umd, emotes, day, leaves, mobile });
   installTouch(canvas);
 
   const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
@@ -133,7 +140,8 @@ async function main() {
       camera.position.set(orbit.x + Math.sin(a) * r, orbit.y + 12 + Math.sin(clock * 0.1) * 3, orbit.z + Math.cos(a) * r);
       camera.lookAt(orbit);
     }
-    const fc = window.toolkit?.freeCam;
+    extras.update(dt);
+    const fc = extras.photoCam() || window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     sky.update(camera.position); trees.update(camera.position);
     leaves.update(dt, clock, camera.position, walkAt);
@@ -142,14 +150,23 @@ async function main() {
     if (ps.turbo && ps.speed > 4 && ps.ground) { const bx = Math.sin(ps.yaw), bz = Math.cos(ps.yaw); debris.kick(player.pos.x + bx * 0.5, player.pos.y + 0.1, player.pos.z + bz * 0.5, bx, bz, 3); }
     debris.update(dt);
     if (!titleOn) { game.update(dt, clock); place(performance.now()); minimap.draw(player.pos.x, player.pos.z, player.state.camYaw, player.state.yaw, game.markers()); }
+    sunFlat.set(U.uSunDir.value.x, 0, U.uSunDir.value.z).normalize();
     shadowCenter.copy(titleOn ? orbit : player.pos).addScaledVector(sunFlat, 35); // reach toward the sun for long casters
-    shadows.update(scene, shadowCenter);
+    if (U.uShadowOn.value > 0.5) shadows.update(scene, shadowCenter);
     renderer.render(scene, camera);
   };
   const info = { name, buildings: buildings.stats, landmarks: { ...landmarks.stats, umdTriangles: umd.triangles, found: Object.fromEntries(Object.entries(umd.place).map(([k, v]) => [k, v?.name || (Array.isArray(v) ? v.map(Math.round) : null)])) }, trees: trees.stats, testudo: [T.x, T.z].map(Math.round), spawn: spawn.map(Math.round) };
   installDebug({ renderer, frame, player, heightAt, info });
-  window.toolkit.game = game; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
+  window.toolkit.game = game; window.toolkit.day = day; window.toolkit.extras = extras; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
   window.toolkit.start = () => startPlay();
+  // Match a Google Earth web camera (…/@lat,lon,alt a,dist d,fov y,heading h,tilt t) for side-by-side comparisons.
+  window.toolkit.earth = (lat, lon, dist, heading, tilt, fovY = 35, lift = 0) => {
+    const kx = 111320 * Math.cos(data.center[0] * Math.PI / 180), kz = 110574;
+    const tx = (lon - data.center[1]) * kx, tz = -(lat - data.center[0]) * kz, ty = heightAt(tx, tz) + lift;
+    const h = heading * Math.PI / 180, t = tilt * Math.PI / 180, r = dist * Math.sin(t);
+    window.toolkit.freeCam = { pos: [tx - Math.sin(h) * r, ty + dist * Math.cos(t), tz + Math.cos(h) * r], at: [tx, ty, tz] };
+    camera.fov = fovY; camera.updateProjectionMatrix(); window.toolkit.lockFov = true;
+  };
   console.info('built', info);
 
   function startPlay() {
