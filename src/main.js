@@ -1,0 +1,150 @@
+// main.js: load the baked campus (data/umd.json; ?data=<name> for another), build the world in stages while the
+// HTML loading bar moves, then show the title over a slow flyover and run the game.
+import * as THREE from 'three';
+import { makeHeightField, buildTerrain } from './terrain.js';
+import { paintGround } from './ground.js';
+import { buildBuildings } from './buildings.js';
+import { buildTrees } from './trees.js';
+import { buildSky } from './sky.js';
+import { createPlayer, input } from './player.js';
+import { installDebug } from './debug.js';
+import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
+import { buildUMD } from './landmarks/umd.js';
+import { createGame } from './game/game.js';
+import { createLeaves } from './leaves.js';
+import { createMinimap } from './minimap.js';
+import { installTouch } from './touch.js';
+import { U } from './look.js';
+import { toPts, inside, area } from './geom.js';
+
+const $ = id => document.getElementById(id);
+const bar = (p, text) => { $('bar').style.transform = `scaleX(${p})`; if (text) $('status').textContent = text; };
+const tick = () => new Promise(r => setTimeout(r, 0));
+const fail = msg => { $('status').textContent = msg; $('loading').classList.add('error'); throw new Error(msg); };
+
+async function load(name) {
+  const res = await fetch(`data/${encodeURIComponent(name)}.json`).catch(() => null);
+  if (!res || !res.ok) fail(`Could not load the campus map (data/${name}.json).`);
+  const total = +res.headers.get('Content-Length') || 0, reader = res.body.getReader(), parts = [];
+  for (let got = 0; ;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    if (total) bar(0.4 * got / total);
+  }
+  return JSON.parse(await new Blob(parts).text());
+}
+
+async function main() {
+  const canvas = $('view');
+  if (!canvas.getContext('webgl2')) fail('This needs WebGL 2. Try a recent Chrome, Firefox or Safari.');
+  const qs = new URLSearchParams(location.search), name = qs.get('data') || 'umd';
+  bar(0.02, 'Raking the leaves…');
+  const data = await load(name);
+  const credits = data.credits || [];
+  $('credit').textContent = [...(credits.some(c => c.includes('OpenStreetMap')) ? [] : ['© OpenStreetMap contributors']), ...credits].join(' · ');
+  const slow = setTimeout(() => bar(0.6, 'Still building: a big campus takes a moment'), 12000);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: qs.has('debug') });
+  const mobile = matchMedia('(pointer: coarse)').matches;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.3, 9000);
+  renderer.getContext().canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); $('loading').classList.remove('done'); fail('The graphics card took a break. Reload the page to continue.'); });
+
+  bar(0.45, 'Laying the brick paths…'); await tick();
+  const field = makeHeightField(data.terrain), { heightAt } = field;
+  const ground = paintGround(data, field, renderer);
+  scene.add(buildTerrain(field, ground.texture));
+
+  bar(0.6, 'Building McKeldin, brick by brick…'); await tick();
+  const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)));
+  const landmarks = buildLandmarks(buildings.records, heightAt);
+  const umd = buildUMD({ data, records: buildings.records, heightAt });
+  scene.add(buildings.group, landmarks.group, umd.mesh);
+
+  bar(0.8, 'Turning the leaves orange…'); await tick();
+  const trees = buildTrees(data, heightAt, buildings, ground);
+  buildings.treePoints = trees.points;
+  const sky = buildSky();
+  const leaves = createLeaves(mobile ? 140 : 260);
+  scene.add(trees.group, sky.mesh, leaves.mesh);
+
+  const player = createPlayer({ camera, dom: canvas, heightAt, buildings });
+  player.extraSolids.push(...umd.solids);
+  scene.add(player.rig);
+  // spawn on the Mall facing Testudo, or the nearest free point
+  const T = umd.testudo, M = umd.place.mallCenter;
+  const want = M ? [M[0] + (T.x - M[0]) * 0.55, M[1] + (T.z - M[1]) * 0.55] : [T.x + 10, T.z + 10];
+  let spawn = want;
+  for (let k = 0, a = 0; k < 400; k++, a += 0.7) {
+    const r = k * 0.8, x = want[0] + Math.cos(a) * r, z = want[1] + Math.sin(a) * r;
+    if (!buildings.grid.at(x, z).some(b => inside(b.rings, x, z)) && Math.hypot(x - T.x, z - T.z) > 6) { spawn = [x, z]; break; }
+  }
+  player.go(...spawn);
+  const toT = Math.atan2(-(T.x - spawn[0]), -(T.z - spawn[1]));
+  player.look(toT, -0.12); player.face(toT);
+
+  const game = createGame({ scene, data, player, heightAt, buildings, umd, spawn });
+  const minimap = createMinimap(data, field, $('minimap'));
+  installTouch(canvas);
+
+  const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
+  let placeAt = 0, lastPlace = '';
+  const place = t => {
+    if (t - placeAt < 250) return; placeAt = t;
+    const p = player.pos, b = buildings.grid.at(p.x, p.z).find(b => b.name && [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].some(([a, c]) => inside(b.rings, p.x + a, p.z + c)));
+    const n = b?.name || named.find(a => inside(a.rings, p.x, p.z))?.name || '';
+    if (n !== lastPlace) { lastPlace = n; $('place').textContent = n; }
+  };
+
+  const resize = () => {
+    const w = innerWidth || 1280, h = innerHeight || 800;
+    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  };
+  addEventListener('resize', resize); resize();
+
+  // title flyover: the camera slowly circles Testudo and McKeldin
+  let titleOn = !qs.has('play'), clock = 0;
+  const orbit = new THREE.Vector3(T.x, T.y + 4, T.z);
+  const frame = dt => {
+    clock += dt; U.uTime.value = clock;
+    input.frozen = titleOn || !!document.querySelector('.modal.open');
+    player.update(dt);
+    if (titleOn) {
+      const a = clock * 0.06 + 0.6, r = 38;
+      camera.position.set(orbit.x + Math.sin(a) * r, orbit.y + 12 + Math.sin(clock * 0.1) * 3, orbit.z + Math.cos(a) * r);
+      camera.lookAt(orbit);
+    }
+    const fc = window.toolkit?.freeCam;
+    if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
+    sky.update(camera.position); trees.update(camera.position);
+    leaves.update(dt, clock, camera.position, heightAt);
+    if (!titleOn) { game.update(dt, clock); place(performance.now()); minimap.draw(player.pos.x, player.pos.z, player.state.camYaw, player.state.yaw, game.markers()); }
+    renderer.render(scene, camera);
+  };
+  const info = { name, buildings: buildings.stats, landmarks: { ...landmarks.stats, umdTriangles: umd.triangles, found: Object.fromEntries(Object.entries(umd.place).map(([k, v]) => [k, v?.name || (Array.isArray(v) ? v.map(Math.round) : null)])) }, trees: trees.stats, testudo: [T.x, T.z].map(Math.round), spawn: spawn.map(Math.round) };
+  installDebug({ renderer, frame, player, heightAt, info });
+  window.toolkit.game = game; window.toolkit.umd = umd;
+  window.toolkit.start = () => startPlay();
+  console.info('built', info);
+
+  function startPlay() {
+    titleOn = false; $('title').classList.add('hide');
+    document.querySelectorAll('.hud').forEach(h => h.style.visibility = '');
+    game.welcome();
+    if (!mobile) canvas.requestPointerLock?.();
+  }
+  document.querySelectorAll('.hud').forEach(h => { if (titleOn) h.style.visibility = 'hidden'; });
+  $('credit').style.visibility = '';
+  $('play').onclick = startPlay;
+  $('howbtn').onclick = () => $('how').classList.toggle('show');
+  if (!titleOn) startPlay();
+
+  let last = performance.now();
+  renderer.setAnimationLoop(t => { frame(Math.min(0.1, (t - last) / 1000)); last = t; });
+  clearTimeout(slow);
+  bar(1, '');
+  $('loading').classList.add('done');
+}
+
+main().catch(e => { console.error(e); if (!$('loading').classList.contains('error')) fail(`Something went wrong: ${e.message}`); });
