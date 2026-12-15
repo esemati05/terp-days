@@ -8,9 +8,9 @@ import * as THREE from 'three';
 import { palette } from './look.js';
 import { toPts, rng } from './geom.js';
 
-const AREA_ORDER = ['grass', 'park', 'wood', 'pitch', 'court', 'paving', 'water', 'gravel', 'asphalt', 'concrete', 'stone', 'stairs', 'brick', 'plaza', 'crosswalk'];
-const NO_TREES = new Set(['pitch', 'court', 'paving', 'water', 'gravel', 'asphalt', 'concrete', 'stone', 'stairs', 'brick', 'plaza', 'crosswalk']);
-const EXTRA = { asphalt: '#6b6866', stone: '#c4bcae', stairs: '#c9bfae', gravel: '#bfae92', court: '#8a6a52', crosswalk: '#e8e2d6' };
+const AREA_ORDER = ['grass', 'park', 'wood', 'pitch', 'court', 'sand', 'paving', 'water', 'gravel', 'asphalt', 'concrete', 'stone', 'stairs', 'brick', 'plaza', 'crosswalk'];
+const NO_TREES = new Set(['pitch', 'court', 'sand', 'paving', 'water', 'gravel', 'asphalt', 'concrete', 'stone', 'stairs', 'brick', 'plaza', 'crosswalk']);
+const EXTRA = { sand: '#d9c08f', asphalt: '#6b6866', stone: '#c4bcae', stairs: '#c9bfae', gravel: '#bfae92', court: '#8a6a52', crosswalk: '#e8e2d6' };
 
 const bb = f => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < f.length; i += 2) { x0 = Math.min(x0, f[i]); x1 = Math.max(x1, f[i]); z0 = Math.min(z0, f[i + 1]); z1 = Math.max(z1, f[i + 1]); } return [x0, z0, x1, z1]; };
 function paint(ctx, data, field, s, mask, paths = true) {

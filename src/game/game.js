@@ -373,7 +373,7 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
 
   hud(); checkTasks();
   return {
-    update, state: S, toast, gain, save, level: () => levelFor(S.xp), extra, open, closeAll, chime,
+    update, state: S, toast, gain, lose, save, level: () => levelFor(S.xp), extra, open, closeAll, chime,
     progressOf: progress, riding: () => riding,
     markers: () => ({ items: items.filter(o => !o.it.hidden).map(o => [o.x, o.z]), limes: limes.filter(l => l !== riding).map(l => [l.x, l.z]), testudo: [T.x, T.z] }),
     welcome() { if (!S.welcomed) { S.welcomed = true; save(); setTimeout(() => toast(document.body.classList.contains('touch') ? '📕 You have your textbook. Tap 📕 to read it.' : '📕 You have your textbook. Press B to read it.'), 1200); setTimeout(() => toast("🐢 Testudo is waiting in front of McKeldin."), 4000); } },

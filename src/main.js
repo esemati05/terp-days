@@ -22,6 +22,7 @@ import { createSplashes, createEmotes, createDebris } from './fx.js';
 import { U } from './look.js';
 import { createClock } from './daytime.js';
 import { createExtras } from './extras.js';
+import { createPerks } from './perks.js';
 import { toPts, inside, area } from './geom.js';
 
 const $ = id => document.getElementById(id);
@@ -67,6 +68,7 @@ async function main() {
   // UMD Facilities Management's campus GIS: exact paving, building outlines and the tree inventory (where it maps)
   const gis = name === 'umd' ? await fetch('data/umdgis.json').then(r => r.ok ? r.json() : null).catch(() => null) : null;
   const G = applyUMDGIS(data, gis);
+  data.gis = gis;
   if (G) { data.treesUMD = G.trees; const t = []; for (let i = 0; i < G.trees.length; i += 6) if (G.trees[i + 2] < 4) t.push(G.trees[i], G.trees[i + 1]); data.trees = t; window.__gis = G; }
   const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)));
   planTerrace(plan, buildings.records.find(r => r.id === plan?.mckId), heightAt);
@@ -116,7 +118,9 @@ async function main() {
   const splashes = createSplashes(scene), emotes = createEmotes(scene), debris = createDebris(scene);
   const game = createGame({ scene, data, player, heightAt: walkAt, buildings, umd, spawn, npcs, emotes, splashes, poolAt: (x, z) => poolAt(plan, x, z) });
   const minimap = createMinimap(data, field, $('minimap'));
+  scene.add(player.carGroup);
   const extras = createExtras({ scene, camera, canvas, renderNow: () => renderer.render(scene, camera), player, game, npcs, umd, emotes, day, leaves, mobile });
+  const perks = createPerks({ player, game, npcs, emotes, camera, debug: { allPerks: qs.has('allperks') } });
   installTouch(canvas);
 
   const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
@@ -146,7 +150,7 @@ async function main() {
       camera.position.set(orbit.x + Math.sin(a) * r, orbit.y + 12 + Math.sin(clock * 0.1) * 3, orbit.z + Math.cos(a) * r);
       camera.lookAt(orbit);
     }
-    extras.update(dt);
+    extras.update(dt); perks.update(dt);
     const fc = extras.photoCam() || window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     sky.update(camera.position); trees.update(camera.position);
@@ -163,7 +167,7 @@ async function main() {
   };
   const info = { name, buildings: buildings.stats, landmarks: { ...landmarks.stats, umdTriangles: umd.triangles, found: Object.fromEntries(Object.entries(umd.place).map(([k, v]) => [k, v?.name || (Array.isArray(v) ? v.map(Math.round) : null)])) }, trees: trees.stats, testudo: [T.x, T.z].map(Math.round), spawn: spawn.map(Math.round) };
   installDebug({ renderer, frame, player, heightAt, info });
-  window.toolkit.game = game; window.toolkit.day = day; window.toolkit.extras = extras; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
+  window.toolkit.game = game; window.toolkit.day = day; window.toolkit.extras = extras; window.toolkit.perks = perks; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
   window.toolkit.start = () => startPlay();
   // Match a Google Earth web camera (…/@lat,lon,alt a,dist d,fov y,heading h,tilt t) for side-by-side comparisons.
   window.toolkit.earth = (lat, lon, dist, heading, tilt, fovY = 35, lift = 0) => {

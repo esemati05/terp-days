@@ -21,7 +21,7 @@ export function applyUMDGIS(data, gis) {
     data.areas.push({ k, rings: p.r, umd: true });
   }
   for (const w of gis.water || []) data.areas.push({ k: 'water', rings: w.r, umd: true });
-  for (const f of gis.fields || []) if (/athletic field|tennis|basketball|volleyball|greens|fairway/.test(f.k)) data.areas.push({ k: /tennis|basketball|volleyball/.test(f.k) ? 'court' : 'pitch', rings: f.r, umd: true });
+  for (const f of gis.fields || []) if (/athletic field|tennis|basketball|volleyball|greens|fairway/.test(f.k)) data.areas.push({ k: /volleyball/.test(f.k) ? 'sand' : /tennis|basketball/.test(f.k) ? 'court' : 'pitch', rings: f.r, umd: true });
   // building outlines: give each OSM building UMD's outline (largest overlap by centroid), add UMD buildings OSM lacks
   const osm = data.buildings.map(b => ({ b, box: bbox(b.rings[0]) }));
   let swapped = 0, added = 0;

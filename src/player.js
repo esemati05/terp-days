@@ -129,8 +129,57 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
   const burst = () => { sparkV.length = 0; for (let i = 0; i < SPK; i++) { const a = Math.random() * 6.283, u = Math.random(); sparkV.push([Math.cos(a) * 0.3, 0.4 + u * 1.4, Math.sin(a) * 0.3, Math.cos(a) * (1.5 + u * 2), 1 + Math.random() * 3, Math.sin(a) * (1.5 + u * 2)]); } };
   const vel = new THREE.Vector3(), fwd3 = new THREE.Vector3();
   // st.gear: 0 off .. 1 fully on; st.gearDir: +1 equipping, -1 taking off
+  // ---- the coupe (Senior perk): a low two-door sports coupe, long bonnet, fastback roof, wide stance, quad
+  // exhausts. Generic design, no maker's badges. It lives in the scene (not on the rig) so it can stay parked.
+  const car = new THREE.Group(), cbody = new THREE.Group(); car.add(cbody); car.visible = false;
+  const PAINT = '#c8102e', TRIM = '#141416', GLASS = '#1d2a33', CHROME = '#c9ccd1';
+  const addc = (geo, col, at = cbody) => { const m = new THREE.Mesh(paint(geo, col), mat); at.add(m); return m; };
+  addc(new THREE.BoxGeometry(1.96, 0.52, 4.72).translate(0, 0.52, 0), PAINT);                           // lower cbody
+  addc(new THREE.BoxGeometry(1.9, 0.2, 1.75).rotateX(0.07).translate(0, 0.86, -1.42), PAINT);           // long bonnet, sloping down to the nose
+  addc(new THREE.BoxGeometry(1.9, 0.2, 1.0).rotateX(-0.06).translate(0, 0.86, 1.86), PAINT);            // short rear deck
+  { const sh = new THREE.Shape(); sh.moveTo(-0.6, 0); sh.lineTo(0.05, 0.5); sh.lineTo(0.95, 0.5); sh.lineTo(1.62, 0.02); sh.closePath();   // fastback glasshouse (side profile, z along)
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 1.66, bevelEnabled: false }); g.rotateY(Math.PI / 2).translate(-0.83, 0.82, 0); addc(g, GLASS);
+    addc(new THREE.BoxGeometry(1.5, 0.06, 0.95).translate(0, 1.34, -0.5 + 0.0).translate(0, 0, 0.5 - 0.47 + 0.0), PAINT); }      // roof panel
+  for (const sd of [-1, 1]) {
+    addc(new THREE.BoxGeometry(0.08, 0.5, 0.12).rotateX(-0.85).translate(sd * 0.8, 1.06, -0.45), PAINT);  // A-pillars
+    addc(new THREE.BoxGeometry(0.05, 0.16, 3.2).translate(sd * 0.99, 0.32, 0), TRIM);                    // side skirts
+    addc(new THREE.BoxGeometry(0.06, 0.1, 0.35).translate(sd * 1.0, 0.98, -0.35), PAINT);                // mirrors
+    addc(new THREE.BoxGeometry(0.62, 0.09, 0.05).rotateZ(sd * 0.12).translate(sd * 0.62, 0.74, -2.37), '#f4f0e2');   // slim angled headlights
+    addc(new THREE.BoxGeometry(0.5, 0.1, 0.05).translate(sd * 0.66, 0.8, 2.37), '#b0101a');               // tail lights...
+    addc(new THREE.BoxGeometry(0.1, 0.22, 0.05).translate(sd * 0.92, 0.72, 2.37), '#b0101a');             // ...wrapping down (L-shape)
+    for (const dx of [0.42, 0.62]) addc(new THREE.CylinderGeometry(0.055, 0.055, 0.14, 10).rotateX(Math.PI / 2).translate(sd * dx, 0.3, 2.38), CHROME);   // quad exhausts
+  }
+  addc(new THREE.BoxGeometry(1.7, 0.3, 0.06).translate(0, 0.46, -2.37), TRIM);                           // wide lower intake
+  addc(new THREE.BoxGeometry(1.6, 0.16, 0.3).translate(0, 0.26, 2.3), TRIM);                             // rear diffuser
+  addc(new THREE.BoxGeometry(1.6, 0.04, 0.22).translate(0, 0.98, 2.3), PAINT);                           // duck-tail lip spoiler
+  const wheels = [[-0.9, -1.5], [0.9, -1.5], [-0.9, 1.45], [0.9, 1.45]].map(([x, z]) => { const w = new THREE.Group(); w.position.set(x, 0.36, z); car.add(w);
+    addc(new THREE.CylinderGeometry(0.36, 0.36, 0.27, 16).rotateZ(Math.PI / 2), '#18181a', w); addc(new THREE.CylinderGeometry(0.25, 0.25, 0.28, 10).rotateZ(Math.PI / 2), CHROME, w); return w; });
+  // nitro flames from the exhausts, tyre smoke, skid marks
+  const nitro = new THREE.Group(); for (const sd of [-1, 1]) for (const dx of [0.42, 0.62]) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.7, 8, 1, true).rotateX(Math.PI / 2).translate(sd * dx, 0.3, 2.75), flameMat); f.layers.set(1); nitro.add(f); }
+  nitro.visible = false; car.add(nitro);
+  const SMK = 90, smokeGeo = new THREE.BufferGeometry(), smoke = []; smokeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SMK * 3), 3));
+  const smokePts = new THREE.Points(smokeGeo, new THREE.PointsMaterial({ color: '#d9d4cc', size: 1.6, transparent: true, opacity: 0.45, depthWrite: false }));
+  smokePts.frustumCulled = false; smokePts.layers.set(1);
+  for (let i = 0; i < SMK; i++) smoke.push({ x: 0, y: -999, z: 0, vy: 0, life: 0 });
+  const SKID = 700, skids = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.24, 0.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1e1c1a', transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), SKID);
+  skids.frustumCulled = false; let skidN = 0; { const z0 = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < SKID; i++) skids.setMatrixAt(i, z0); }
+  const cv = { vF: 0, vL: 0, steer: 0, drift: 0, throttle: 0, hb: 0, lastSkid: [0, 0], camHold: 0 };
+  const carGroup = new THREE.Group(); carGroup.add(car, smokePts, skids);
+  function setCar(on) {
+    if (on === undefined) on = !st.driving;
+    if (on) {
+      if (st.riding || st.flying || st.gearDir || st.sit) return false;
+      // a parked coupe within 12 m: get in; otherwise it pulls up beside you
+      if (!car.visible || Math.hypot(car.position.x - pos.x, car.position.z - pos.z) > 12) { car.position.set(pos.x + Math.cos(st.yaw) * 2.6, pos.y, pos.z - Math.sin(st.yaw) * 2.6); car.rotation.y = st.yaw; car.userData.drop = 1; }
+      car.visible = true; st.driving = true; pos.set(car.position.x, car.position.y, car.position.z); st.yaw = car.rotation.y; st.camYaw = st.yaw; cv.vF = cv.vL = 0; figure.visible = false;
+    } else if (st.driving) {
+      st.driving = false; figure.visible = true; cv.vF = cv.vL = 0;
+      pos.x += Math.cos(car.rotation.y) * -1.9; pos.z += -Math.sin(car.rotation.y) * -1.9;   // step out on the driver's side
+    }
+    return true;
+  }
   function setWings(on) {
-    if (st.riding || st.sit) return false;
+    if (st.riding || st.sit || st.driving) return false;
     if (on === undefined) on = !(st.gearDir > 0 || st.flying);
     if (on && !st.flying && !(st.gearDir > 0)) { st.gearDir = 1; st.gear = 0; wingGear.visible = true; burst(); vel.set(0, 0, 0); }
     else if (!on && (st.flying || st.gearDir > 0)) { st.gearDir = -1; burst(); }
@@ -181,6 +230,7 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
   function update(dt) {
     dt = Math.min(dt, 0.05);
+    const looked = Math.abs(input.lookX) + Math.abs(input.lookY) > 0;
     st.camYaw -= input.lookX * 0.0025; st.camPitch = Math.min(0.9, Math.max(-1.2, st.camPitch - input.lookY * 0.0025));
     input.lookX = input.lookY = 0;
     fwd.set(-Math.sin(st.camYaw), 0, -Math.cos(st.camYaw)); right.set(-fwd.z, 0, fwd.x);
@@ -205,9 +255,30 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
       if (st.gearDir > 0 && st.gear >= 0.82 && !st.flying) { st.flying = true; vel.set(0, 7, 0); st.ground = false; }   // the hop into the air
       if (st.gearDir > 0 && st.gear >= 1) st.gearDir = 0;
       if (st.gearDir < 0) { st.flying = false; if (st.gear <= 0) { st.gearDir = 0; wingGear.visible = false; } }
+      if (st.gearDir === 0) { sparks.visible = false; fxRing.visible = false; }   // the effects end with the animation
     }
     st.soar = st.flying && boost && !input.frozen;
-    if (st.flying) {
+    if (st.driving) {
+      // W/S throttle and brake (then reverse), A/D steer, Space handbrake (drift), Shift nitro
+      const thr = Math.max(0, my), brk = Math.max(0, -my), hb = keys.has('Space') || (cv.hbPulse || 0) > 0, nitro = boost && thr > 0.1;
+      if (jumped) cv.hbPulse = 0.6; cv.hbPulse = Math.max(0, (cv.hbPulse || 0) - dt);
+      const vmax = nitro ? 46 : 30;
+      if (thr) cv.vF += (nitro ? 24 : 13) * thr * dt * Math.max(0, 1 - cv.vF / vmax);
+      if (brk) cv.vF -= (cv.vF > 0.5 ? 20 : 7) * brk * dt;
+      cv.vF = Math.max(cv.vF, -9); cv.vF -= cv.vF * (hb ? 0.55 : 0.12) * dt;
+      if (!thr && !brk && Math.abs(cv.vF) < 0.3) cv.vF = 0;
+      cv.steer += ((-mx) - cv.steer) * Math.min(1, dt * 6);
+      const grip = hb ? 1.1 : Math.max(2.2, 7.5 - Math.abs(cv.steer) * Math.max(0, cv.vF - 22) * 0.35);   // let go of the back at speed, more with the handbrake
+      const yawRate = cv.steer * Math.min(2.3, Math.abs(cv.vF) / 5.5) * Math.sign(cv.vF || 1) * (hb ? 1.6 : 1);
+      // turning rotates the car; the velocity it had stays put sideways (that's the drift) and bleeds off by grip
+      const fx0 = -Math.sin(st.yaw), fz0 = -Math.cos(st.yaw), vx = fx0 * cv.vF + (-fz0) * cv.vL, vz = fz0 * cv.vF + fx0 * cv.vL;
+      st.yaw += yawRate * dt;
+      const fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw);
+      cv.vF = vx * fx + vz * fz; cv.vL = vx * -fz + vz * fx; cv.vL *= Math.exp(-grip * dt);
+      pos.x += (fx * cv.vF + (-fz) * cv.vL) * dt; pos.z += (fz * cv.vF + fx * cv.vL) * dt;
+      cv.drift = Math.min(1, Math.abs(cv.vL) / Math.max(4, Math.hypot(cv.vF, cv.vL)) * 2.2 + (hb && Math.abs(cv.vF) > 4 ? 0.3 : 0) + (thr > 0.8 && hb && Math.abs(cv.vF) < 6 ? 0.8 : 0));
+      cv.throttle = thr; cv.nitro = nitro; st.speed = Math.hypot(cv.vF, cv.vL);
+    } else if (st.flying) {
       // fly where the camera looks (level when the camera is at its usual tilt); Space climbs, Q dives
       const p2 = st.camPitch + 0.18, cp = Math.cos(p2);
       fwd3.set(-Math.sin(st.camYaw) * cp, Math.sin(p2), -Math.cos(st.camYaw) * cp);   // look up to climb, down to dive
@@ -244,11 +315,32 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     const moved = Math.hypot(pos.x - x0, pos.z - z0);
     st.moved = moved;
     if (st.riding && moved < st.speed * dt * 0.5) st.speed *= 0.5; // bumped into something
+    if (st.driving && st.speed > 2 && moved < st.speed * dt * 0.35) { cv.vF *= -0.25; cv.vL *= 0.3; st.bonk = 0.4; }   // hit a wall
+    if (st.driving) { pos.y = g; st.vy = 0; st.ground = true; }
     st.phase = (st.phase + moved / (STRIDE * (st.sprint ? 1.6 : 1) * 2)) % 1;
     const sp = moved / Math.max(dt, 1e-4), swing = st.riding ? 0 : Math.sin(st.phase * Math.PI * 2) * Math.min(1, sp / WALK);
     rig.position.copy(pos);
     rig.rotation.y = st.yaw;
     scooter.visible = st.riding;
+    if (car.visible) {
+      if (st.driving) { car.position.set(pos.x, pos.y, pos.z); car.rotation.y = st.yaw; }
+      if (car.userData.drop > 0) { car.userData.drop = Math.max(0, car.userData.drop - dt * 2.2); car.position.y += car.userData.drop * car.userData.drop * 4; }   // drops in on its springs
+      cbody.rotation.z = st.driving ? THREE.MathUtils.clamp(cv.vL * 0.012 + cv.steer * Math.min(1, cv.vF / 25) * 0.05, -0.09, 0.09) : 0;   // lean in the turns
+      cbody.rotation.x = st.driving ? THREE.MathUtils.clamp((cv.throttle - (my < 0 ? 1 : 0)) * 0.025, -0.04, 0.03) : 0;              // squat and dive
+      const spin = (st.driving ? cv.vF : 0) * dt / 0.36; wheels.forEach((w, i) => { w.rotation.x -= spin; if (i < 2) w.rotation.y = cv.steer * 0.45; });
+      nitro.visible = st.driving && cv.nitro && cv.vF > 5; if (nitro.visible) nitro.scale.setScalar(0.8 + Math.random() * 0.5);
+      // smoke and skids from the rear tyres while drifting or doing a burnout
+      const sp2 = smokeGeo.attributes.position;
+      for (const [i, w] of [[2, wheels[2]], [3, wheels[3]]]) {
+        const wp = w.getWorldPosition(new THREE.Vector3());
+        if (st.driving && cv.drift > 0.32) {
+          const sm = smoke.find(o => o.life <= 0); if (sm && Math.random() < cv.drift) Object.assign(sm, { x: wp.x + (Math.random() - 0.5) * 0.4, y: wp.y, z: wp.z + (Math.random() - 0.5) * 0.4, vy: 0.6 + Math.random() * 0.8, life: 1.6 });
+          const last = cv.lastSkid[i - 2];
+          if (!last || Math.hypot(wp.x - last[0], wp.z - last[1]) > 0.45) { skids.setMatrixAt(skidN, new THREE.Matrix4().makeRotationY(st.yaw).setPosition(wp.x, pos.y + 0.03, wp.z)); skidN = (skidN + 1) % SKID; skids.instanceMatrix.needsUpdate = true; cv.lastSkid[i - 2] = [wp.x, wp.z]; }
+        } else cv.lastSkid[i - 2] = null;
+      }
+      smoke.forEach((o, k) => { if (o.life > 0) { o.life -= dt; o.y += o.vy * dt; } sp2.setXYZ(k, o.x, o.life > 0 ? o.y : -999, o.z); }); sp2.needsUpdate = true;
+    }
     flames.visible = st.riding && st.turbo && st.speed > 3; flameMat.uniforms.uT.value = performance.now() / 1000;
     if (flames.visible) flames.scale.setScalar(0.85 + Math.random() * 0.35);
     if (st.sit) { pos.set(st.sit.x, st.sit.y, st.sit.z); st.yaw = st.sit.yaw; st.vy = 0; rig.position.copy(pos); rig.rotation.y = st.yaw; }
@@ -292,14 +384,15 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     // camera: orbit the pivot, pull in when blocked
     const pivot = new THREE.Vector3(pos.x, pos.y + EYE + (st.riding ? 0.17 : 0), pos.z);
     const dir = new THREE.Vector3(Math.sin(st.camYaw) * Math.cos(st.camPitch), -Math.sin(st.camPitch), Math.cos(st.camYaw) * Math.cos(st.camPitch));
-    const want = DIST * (st.flying ? (st.soar ? 2.0 : 1.5) : st.riding ? (st.turbo ? 1.5 : 1.3) : st.sprint ? 1.12 : 1);
+    if (st.driving) { if (looked) cv.camHold = 1.5; cv.camHold = Math.max(0, cv.camHold - dt); if (cv.camHold <= 0 && st.speed > 3) st.camYaw += Math.atan2(Math.sin(st.yaw - st.camYaw), Math.cos(st.yaw - st.camYaw)) * Math.min(1, dt * 2.5); }
+    const want = DIST * (st.driving ? (cv.nitro ? 2.1 : 1.75) : st.flying ? (st.soar ? 2.0 : 1.5) : st.riding ? (st.turbo ? 1.5 : 1.3) : st.sprint ? 1.12 : 1);
     let free = want;
     for (let k = 0.3; k <= want; k += 0.25) { const p = pivot.clone().addScaledVector(dir, k); if (solid(p.x, p.y, p.z)) { free = Math.max(0.3, k - 0.3); break; } }
     st.camDist = free < st.camDist ? free : st.camDist + (free - st.camDist) * Math.min(1, dt * 3);
     camera.position.copy(pivot).addScaledVector(dir, st.camDist);
-    rig.visible = st.camDist > 1.2;
+    rig.visible = st.camDist > 1.2 || st.driving;
     camera.lookAt(pivot);
-    const fov = (camera.aspect < 1 ? 75 : 55) + (st.flying ? 4 * Math.min(1, st.speed / FLY) + (st.soar ? 12 * Math.min(1, st.speed / SOAR) : 0) : 0) + ((st.sprint || st.riding) && moved > 0 ? 5 * Math.min(1, sp / SCOOT) + (st.turbo ? 8 * Math.min(1, sp / TURBO) : 0) : 0);
+    const fov = (camera.aspect < 1 ? 75 : 55) + (st.driving ? 6 * Math.min(1, st.speed / 30) + (cv.nitro ? 10 : 0) : 0) + (st.flying ? 4 * Math.min(1, st.speed / FLY) + (st.soar ? 12 * Math.min(1, st.speed / SOAR) : 0) : 0) + ((st.sprint || st.riding) && moved > 0 ? 5 * Math.min(1, sp / SCOOT) + (st.turbo ? 8 * Math.min(1, sp / TURBO) : 0) : 0);
     if (!window.toolkit?.lockFov && Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix(); }
   }
 
@@ -309,7 +402,7 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },
     face(yaw) { st.yaw = yaw; },
     ride(on) { if (on && (st.flying || st.gearDir)) return; st.riding = on; st.speed = 0; },
-    setWings, get flying() { return st.flying; },
+    setWings, get flying() { return st.flying; }, setCar, carGroup, get driving() { return st.driving; }, car: cv,
     dress, sit(b) { st.sit = { x: b.x, y: b.y, z: b.z, yaw: b.yaw }; st.sitT = 0; st.camYaw = b.yaw + 0.5; }, stand,
   };
 }

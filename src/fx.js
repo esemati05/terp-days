@@ -47,6 +47,10 @@ function emoteTexture(kind) {
     for (const [cx, cy, a0] of [[24, 24, 0], [104, 24, Math.PI / 2], [104, 104, Math.PI], [24, 104, Math.PI * 1.5]]) {
       g.beginPath(); g.arc(cx, cy, 34, a0 + 0.12, a0 + Math.PI / 2 - 0.12); g.stroke();
     }
+  } else if (kind === 'talk') {   // a speech bubble with three dots
+    g.fillStyle = '#fbf8f0'; g.strokeStyle = '#5a4a3a'; g.lineWidth = 5; g.beginPath(); g.ellipse(64, 56, 50, 34, 0, 0, 6.283); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(44, 84); g.lineTo(34, 108); g.lineTo(62, 88); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#fbf8f0'; g.fillRect(40, 80, 26, 8);
+    g.fillStyle = '#5a4a3a'; for (const x of [44, 64, 84]) { g.beginPath(); g.arc(x, 57, 6, 0, 6.283); g.fill(); }
   } else if (kind === 'heart') {
     g.fillStyle = '#e0354a'; g.beginPath(); g.moveTo(64, 100);
     g.bezierCurveTo(14, 66, 26, 22, 64, 46); g.bezierCurveTo(102, 22, 114, 66, 64, 100); g.fill();
@@ -61,7 +65,7 @@ function emoteTexture(kind) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 export function createEmotes(scene, n = 10) {
-  const tex = Object.fromEntries(['anger', 'wow', 'heart', 'acorn', 'note'].map(k => [k, emoteTexture(k)])), pool = [];
+  const tex = Object.fromEntries(['anger', 'wow', 'heart', 'acorn', 'note', 'talk'].map(k => [k, emoteTexture(k)])), pool = [];
   for (let i = 0; i < n; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.anger, transparent: true, depthTest: false }));
     s.visible = false; s.renderOrder = 10; s.layers.set(1); scene.add(s); pool.push({ s, t: 0, who: null });

@@ -20,6 +20,7 @@ function tinted(geo, col, tint) {
 }
 
 export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobile, testudo }) {
+  const api = { driving: false, onCrash: null };
   let seed = 99; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const mat = solidMaterial();
   // ---- body parts (local: y up, facing -z). Pivots: legs at the hip (0.86), arms at the shoulder (1.42).
@@ -32,25 +33,28 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
     arm: mergeGeometries([tinted(new THREE.BoxGeometry(0.11, 0.52, 0.12).translate(0, -0.26, 0), '#ffffff', 1),
                           tinted(new THREE.SphereGeometry(0.065, 6, 4).translate(0, -0.55, 0), '#d9a47e', 0)]),
     bag: tinted(new THREE.BoxGeometry(0.36, 0.42, 0.18).translate(0, 1.2, 0.28), '#ffffff', 1),
+    long: mergeGeometries([tinted(new THREE.BoxGeometry(0.34, 0.5, 0.12).translate(0, 1.47, 0.12), '#ffffff', 1), tinted(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 1.66, 0.02), '#ffffff', 1)]),
   };
   const people = [];
   const add = (o) => { const p = { yaw: 0, lie: 0, legs: [0, 0], arms: [0, 0], armsZ: [0.08, -0.08], bob: 0, x: 0, z: 0, y: 0,
     colors: { torso: pick(SHIRTS, r), head: pick(SKIN, r), hair: pick(HAIR, r), pants: pick(PANTS, r), bag: pick(['#2b2b2f', '#b23a2e', '#3f6fa0', '#5d4a30', '#e0b53a'], r) },
-    hasBag: r() < 0.6, mood: 0, stun: 0, ...o }; people.push(p); return p; };
+    hasBag: r() < 0.6, mood: 0, stun: 0, fem: r() < 0.5, ...o }; people.push(p); return p; };
 
   // ---- walkers on the footpath network near the Mall
   const C = plan ? [plan.sundial[0], plan.fz] : [0, 0], RADIUS = 480;
-  const lines = data.paths.filter(p => p.k === 'path' || p.k === 'steps').map(p => toPts(p.p)).filter(q => q.some(([x, z]) => Math.hypot(x - C[0], z - C[1]) < RADIUS));
+  const LP = [-250, -600];   // La Plata Beach (UMD GIS: the field east of La Plata Hall)
+  const lines = data.paths.filter(p => p.k === 'path' || p.k === 'steps').map(p => toPts(p.p)).filter(q => q.some(([x, z]) => Math.hypot(x - C[0], z - C[1]) < RADIUS || Math.hypot(x - LP[0], z - LP[1]) < 260));
   const key = ([x, z]) => `${Math.round(x / 3)},${Math.round(z / 3)}`;
   const network = ls => { const ends = new Map(); ls.forEach((q, i) => { for (const e of [q[0], q[q.length - 1]]) { const k = key(e); if (!ends.has(k)) ends.set(k, []); ends.get(k).push(i); } }); return { lines: ls, ends }; };
   const foot = network(lines);
   // roads for bikes and the bus: the wider campus drives only (service lanes and parking aisles are ~4 m)
   const roads = network(data.paths.filter(p => p.k === 'road' && p.w >= 6).map(p => toPts(p.p)).filter(q => q.length > 1 && q.some(([x, z]) => Math.hypot(x - C[0], z - C[1]) < 650)));
-  const nWalk = mobile ? 30 : 70;
+  const nWalk = mobile ? 50 : 150;
+  const nearLP = lines.map((q, k) => q.some(([x, z]) => Math.hypot(x - LP[0], z - LP[1]) < 200) ? k : -1).filter(k => k >= 0);
   const nearMall = lines.map((q, k) => q.some(([x, z]) => Math.hypot(x - C[0], z - C[1]) < 220) ? k : -1).filter(k => k >= 0);
   for (let i = 0; i < nWalk && lines.length; i++) {
     // two thirds of the walkers start on walks within 220 m of the Mall's centre, the rest anywhere nearby
-    const pool = i % 3 ? nearMall : lines.map((_, k) => k), li = pool[Math.floor(r() * pool.length)], q = lines[li], seg = Math.floor(r() * Math.max(1, q.length - 1));
+    const pool = i % 5 === 0 && nearLP.length ? nearLP : i % 3 ? nearMall : lines.map((_, k) => k), li = pool[Math.floor(r() * pool.length)], q = lines[li], seg = Math.floor(r() * Math.max(1, q.length - 1));
     add({ kind: 'walk', net: foot, line: li, seg, t: r(), dir: r() < 0.5 ? 1 : -1, speed: 1.1 + r() * 0.5, phase: r(), side: (r() - 0.5) * 1.2 });
   }
   // dog walkers: a few walkers stroll with a dog on a lead, a little slower
@@ -61,7 +65,53 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
   const bikes = [];
   if (roads.lines.length) for (let k = 0; k < (mobile ? 3 : 7); k++) bikes.push(add({ kind: 'bike', net: roads, ...pickRoad(), dir: r() < 0.5 ? 1 : -1, speed: 4.5 + r() * 2, side: 2.2, turn: 3, phase: r(), hasBag: true }));
   // the Shuttle-UM bus
-  const bus = roads.lines.length ? { kind: 'bus', net: roads, ...pickRoad(), dir: 1, speed: 7.5, side: 2.0, turn: 1.6, yaw: 0, x: 0, z: 0, y: 0, stop: 0 } : null;
+  const bus = null;   // replaced by the Shuttle-UM buses on their real routes (below)
+  // ---- people standing about talking in twos, threes and fours, just off the walks
+  const chats = [];
+  for (let g = 0; g < (mobile ? 7 : 18) && lines.length; g++) {
+    const pool = g % 4 === 0 && nearLP.length ? nearLP : nearMall.length ? nearMall : lines.map((_, k) => k), q = lines[pool[Math.floor(r() * pool.length)]];
+    const k = Math.floor(r() * Math.max(1, q.length - 1)), a = q[k], b = q[k + 1] || q[k], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, t = r();
+    const side = r() < 0.5 ? -1 : 1, cx = a[0] + dx * t + (-dz / L) * side * 2.4, cz = a[1] + dz * t + (dx / L) * side * 2.4, n = 2 + Math.floor(r() * 3), members = [];
+    for (let m = 0; m < n; m++) { const ang = m / n * Math.PI * 2 + r() * 0.4, rr = n === 2 ? 0.55 : 0.75;
+      const p = add({ kind: 'chat', x: cx + Math.cos(ang) * rr, z: cz + Math.sin(ang) * rr, phase: r() * 10, hasBag: r() < 0.5 });
+      p.yaw = Math.atan2(-(cx - p.x), -(cz - p.z)); members.push(p); }
+    chats.push({ x: cx, z: cz, members, talker: 0, next: 2 + r() * 3 });
+  }
+  // ---- La Plata Beach: pickup soccer with pop-up goals, sand volleyball on the brown patch (UMD GIS fields)
+  const fields = data.gis?.fields || [], cen = rg => { let x = 0, z = 0; for (let i = 0; i < rg.length; i += 2) { x += rg[i]; z += rg[i + 1]; } return [x / (rg.length / 2), z / (rg.length / 2)]; };
+  const obb = rg => { const [cx, cz] = cen(rg); let xx = 0, zz = 0, xz = 0; for (let i = 0; i < rg.length; i += 2) { const a = rg[i] - cx, b = rg[i + 1] - cz; xx += a * a; zz += b * b; xz += a * b; }
+    const ang = 0.5 * Math.atan2(2 * xz, xx - zz), ux = Math.cos(ang), uz = Math.sin(ang); let hl = 0, hw = 0;
+    for (let i = 0; i < rg.length; i += 2) { const a = rg[i] - cx, b = rg[i + 1] - cz; hl = Math.max(hl, Math.abs(a * ux + b * uz)); hw = Math.max(hw, Math.abs(-a * uz + b * ux)); }
+    return { cx, cz, ux, uz, hl, hw }; };
+  const nearest = (re, p0) => fields.filter(f => re.test(f.k)).map(f => ({ f, d: Math.hypot(cen(f.r[0])[0] - p0[0], cen(f.r[0])[1] - p0[1]) })).sort((a, b) => a.d - b.d)[0];
+  const vb = nearest(/volleyball/, LP), pitchF = nearest(/athletic field/, LP);
+  const games = [];
+  if (vb && vb.d < 250) {
+    const o = obb(vb.f.r[0]), u = [o.ux, o.uz], w = [-o.uz, o.ux], at = (a, b) => [o.cx + u[0] * a + w[0] * b, o.cz + u[1] * a + w[1] * b];
+    const players = [];
+    for (const sd of [-1, 1]) for (const [a, b] of [[3.5, -2.2], [6, 0], [3.5, 2.2]]) { const [x, z] = at(sd * a, b); players.push(add({ kind: 'play', x, z, home: [x, z], side: sd, hasBag: false, phase: r(), colors: { torso: sd < 0 ? '#c8102e' : '#f2efe6', head: pick(SKIN, r), hair: pick(HAIR, r), pants: '#3a3a3e', bag: '#000' } })); }
+    games.push({ type: 'volley', o, at, players, ball: { from: players[0], to: players[3], t: 0, dur: 1.4, h: 5, hits: 0 } });
+  }
+  if (pitchF && pitchF.d < 250) {
+    const o = obb(pitchF.f.r[0]); let [cx, cz] = [o.cx, o.cz];
+    if (games[0]) { const vx = games[0].o.cx - cx, vz = games[0].o.cz - cz, L = Math.hypot(vx, vz) || 1; cx -= vx / L * 14; cz -= vz / L * 14; }   // keep clear of the sand
+    const go = { cx, cz, ux: o.ux, uz: o.uz }, at = (a, b) => [cx + o.ux * a - o.uz * b, cz + o.uz * a + o.ux * b], players = [];
+    for (const sd of [-1, 1]) for (const [a, b] of [[12.5, 0], [7, -4], [7, 4], [3, 0]]) { const [x, z] = at(sd * a, b); players.push(add({ kind: 'play', x, z, home: [x, z], side: sd, hasBag: false, phase: r(), colors: { torso: sd < 0 ? '#2f4f7a' : '#e0b53a', head: pick(SKIN, r), hair: pick(HAIR, r), pants: pick(PANTS, r), bag: '#000' } })); }
+    games.push({ type: 'soccer', o: go, at, players, ball: { x: cx, z: cz, from: [cx, cz], to: [cx, cz], t: 1, dur: 1, owner: players[3], hold: 1, h: 0 } });
+  }
+  // ---- traffic: cars on the campus drives, keeping right; they slow for you and for whoever is ahead
+  const cars = [];
+  if (roads.lines.length) for (let k = 0; k < (mobile ? 12 : 34); k++) cars.push({ kind: 'car', net: roads, ...pickRoad(), dir: r() < 0.5 ? 1 : -1, speed: 8 + r() * 4, cruise: 8 + r() * 4, side: 1.75, turn: 2.6, yaw: 0, x: 0, z: 0, y: 0, phase: r(), col: pick(['#d8d4cc', '#1e1e22', '#7d8288', '#b23a2e', '#2f4f7a', '#3d5a3a', '#e8e4da', '#5a5e66', '#8a6a3a', '#c9c2b0'], r) });
+  // ---- Shuttle-UM: buses running the real route shapes (UMD GIS), stopping at the real stops
+  // each route clipped to its longest stretch inside the map (routes run on into the city); buses go back and forth on it
+  const BOUND = 850, clip = pts => { let best = [], cur = []; for (const q of pts) { if (Math.hypot(q[0] - C[0], q[1] - C[1]) < BOUND) cur.push(q); else { if (cur.length > best.length) best = cur; cur = []; } } return cur.length > best.length ? cur : best; };
+  const routes = (data.gis?.shuttle_routes || []).map(rt => ({ n: rt.n, pts: clip(toPts(rt.p)) })).filter(rt => rt.pts.length > 3 && rt.pts.some(([x, z]) => Math.hypot(x - C[0], z - C[1]) < 500));
+  const seen = new Set(), chosen = [];
+  for (const rt of routes.sort((a, b) => b.pts.length - a.pts.length)) if (!seen.has(rt.n) && chosen.length < (mobile ? 3 : 6)) { seen.add(rt.n); chosen.push(rt); }
+  const stopsXY = (data.gis?.shuttle_stops || []).map(s2 => s2.p);
+  const buses = chosen.map((rt, k) => { const cum = [0]; for (let i = 1; i < rt.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(rt.pts[i][0] - rt.pts[i - 1][0], rt.pts[i][1] - rt.pts[i - 1][1]));
+    const stops = []; for (const [sx, sz] of stopsXY) { let best = 1e9, at2 = 0; for (let i = 1; i < rt.pts.length; i++) { const a = rt.pts[i - 1], b = rt.pts[i], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((sx - a[0]) * dx + (sz - a[1]) * dz) / L2)), d = Math.hypot(sx - a[0] - dx * t, sz - a[1] - dz * t); if (d < best) { best = d; at2 = cum[i - 1] + t * Math.sqrt(L2); } } if (best < 15) stops.push(at2); }
+    return { n: rt.n, pts: rt.pts, cum, len: cum[cum.length - 1], s: (k * 0.37 % 1) * cum[cum.length - 1], speed: 0, dir: 1, stops: stops.sort((a, b) => a - b), wait: 0, last: -1, x: 0, z: 0, y: 0, yaw: 0, L: 12.2, W: 2.55 }; });
   function advance(p, dt) {
     const { lines, ends } = p.net;
     let q = lines[p.line], d = p.speed * dt * (p.stun > 0 || p.hold > 0 ? 0 : 1);
@@ -141,12 +191,12 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
 
   // ---- instanced meshes
   const N = people.length, M = {};
-  for (const k of ['torso', 'head', 'hair', 'bag']) { M[k] = new THREE.InstancedMesh(parts[k], mat, N); }
+  for (const k of ['torso', 'head', 'hair', 'bag', 'long']) { M[k] = new THREE.InstancedMesh(parts[k], mat, N); }
   M.leg = new THREE.InstancedMesh(parts.leg, mat, N * 2); M.arm = new THREE.InstancedMesh(parts.arm, mat, N * 2);
   M.book = new THREE.InstancedMesh(tinted(new THREE.BoxGeometry(0.3, 0.04, 0.22), '#ffffff', 1), mat, N);
   const col = new THREE.Color();
   people.forEach((p, i) => {
-    M.torso.setColorAt(i, col.set(p.colors.torso)); M.head.setColorAt(i, col.set(p.colors.head)); M.hair.setColorAt(i, col.set(p.colors.hair));
+    M.torso.setColorAt(i, col.set(p.colors.torso)); M.head.setColorAt(i, col.set(p.colors.head)); M.hair.setColorAt(i, col.set(p.colors.hair)); M.long.setColorAt(i, col.set(p.colors.hair));
     M.bag.setColorAt(i, col.set(p.colors.bag)); M.book.setColorAt(i, col.set(pick(['#b23a2e', '#2f4f7a', '#e8e0cc', '#3d6b4a'], r)));
     for (const s of [0, 1]) { M.leg.setColorAt(i * 2 + s, col.set(p.colors.pants)); M.arm.setColorAt(i * 2 + s, col.set(p.colors.torso)); }
   });
@@ -184,8 +234,8 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
     tinted(new THREE.BoxGeometry(0.5, 0.03, 0.03).translate(0, 0.98, -0.45), '#1e1e20', 0), tinted(new THREE.BoxGeometry(0.12, 0.05, 0.24).translate(0, 0.9, 0.1), '#1e1e20', 0)]);
   const bikeMesh = new THREE.InstancedMesh(bikeGeo, mat, Math.max(1, bikes.length)); bikeMesh.frustumCulled = false; group.add(bikeMesh);
   bikes.forEach((p, i) => bikeMesh.setColorAt(i, col.set(pick(['#2f4f7a', '#b23a2e', '#3d6b4a', '#d8d2c4', '#e0b53a', '#222428'], r)))); if (bikes.length) bikeMesh.instanceColor.needsUpdate = true;
-  let busMesh = null;
-  if (bus) {
+  let busMesh = null, busMeshes = [];
+  if (buses.length) {
     // A transit bus about 12 m long: white body, black window band, a red Maryland stripe with a gold pinline, an
     // amber destination sign, mirrors, six wheels. Local frame: front toward -z.
     const L = 12.2, W = 2.55, Hh = 3.05, parts = [];
@@ -201,8 +251,36 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
     for (const z of [-L / 2 + 2.3, L / 2 - 3.0, L / 2 - 1.9]) for (const sx of [-1, 1]) parts.push(paint(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 14).rotateZ(Math.PI / 2).translate(sx * (W / 2 - 0.12), 0.5, z).toNonIndexed(), '#1e1e20'));
     parts.push(paint(new THREE.BoxGeometry(0.35, 0.14, 0.04).translate(-0.85, 0.7, -L / 2 - 0.02).toNonIndexed(), '#fff6d8'), paint(new THREE.BoxGeometry(0.35, 0.14, 0.04).translate(0.85, 0.7, -L / 2 - 0.02).toNonIndexed(), '#fff6d8'));
     parts.push(paint(new THREE.BoxGeometry(0.3, 0.16, 0.04).translate(-0.9, 0.8, L / 2 + 0.02).toNonIndexed(), '#b0141e'), paint(new THREE.BoxGeometry(0.3, 0.16, 0.04).translate(0.9, 0.8, L / 2 + 0.02).toNonIndexed(), '#b0141e'));
-    busMesh = new THREE.Mesh(mergeGeometries(parts.map(g => { g.deleteAttribute('uv'); return g; })), mat); group.add(busMesh);
-    bus.L = L; bus.W = W;
+    busMesh = new THREE.Mesh(mergeGeometries(parts.map(g => { g.deleteAttribute('uv'); return g; })), mat);
+    busMeshes = buses.map(() => { const m = busMesh.clone(); group.add(m); return m; });
+  }
+  // cars: a sedan, body in the instance colour, dark glass, black wheels, lights
+  const carParts = [tinted(new THREE.BoxGeometry(1.8, 0.62, 4.4).translate(0, 0.58, 0), '#ffffff', 1), tinted(new THREE.BoxGeometry(1.62, 0.55, 2.3).translate(0, 1.15, 0.2), '#ffffff', 1),
+    tinted(new THREE.BoxGeometry(1.66, 0.45, 2.1).translate(0, 1.15, 0.2), '#26313a', 0), tinted(new THREE.BoxGeometry(1.5, 0.42, 0.05).translate(0, 1.1, -0.93), '#26313a', 0),
+    ...[[-0.82, -1.35], [0.82, -1.35], [-0.82, 1.4], [0.82, 1.4]].map(([x, z]) => tinted(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12).rotateZ(Math.PI / 2).translate(x, 0.34, z), '#1a1a1c', 0)),
+    tinted(new THREE.BoxGeometry(0.4, 0.14, 0.04).translate(-0.6, 0.68, -2.21), '#fff3cf', 0), tinted(new THREE.BoxGeometry(0.4, 0.14, 0.04).translate(0.6, 0.68, -2.21), '#fff3cf', 0),
+    tinted(new THREE.BoxGeometry(0.4, 0.14, 0.04).translate(-0.6, 0.7, 2.21), '#a8141c', 0), tinted(new THREE.BoxGeometry(0.4, 0.14, 0.04).translate(0.6, 0.7, 2.21), '#a8141c', 0)];
+  const carMesh = new THREE.InstancedMesh(mergeGeometries(carParts), mat, Math.max(1, cars.length)); carMesh.frustumCulled = false; group.add(carMesh);
+  cars.forEach((c, i) => carMesh.setColorAt(i, col.set(c.col))); if (cars.length) carMesh.instanceColor.needsUpdate = true;
+  // game kit: two pop-up goals and a ball; a volleyball net on posts and a ball
+  const ballGeo = new THREE.SphereGeometry(0.12, 10, 8), ballMat = new THREE.MeshBasicMaterial({ color: '#f4f1ea' });
+  for (const g of games) {
+    g.ballMesh = new THREE.Mesh(ballGeo, g.type === 'volley' ? new THREE.MeshBasicMaterial({ color: '#f2d24a' }) : ballMat); group.add(g.ballMesh);
+    const kit = [], wht = '#f6f4ee';
+    if (g.type === 'soccer') for (const sd of [-1, 1]) {   // a 1.8 m pop-up goal at each end
+      const ang = Math.atan2(g.o.uz, g.o.ux), [gx, gz] = g.at(sd * 15.5, 0), y = walkAt(gx, gz), M2 = new THREE.Matrix4().makeRotationY(-ang).setPosition(gx, y, gz);
+      const pieces = [new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6).translate(0, 0.6, -0.9), new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6).translate(0, 0.6, 0.9), new THREE.CylinderGeometry(0.03, 0.03, 1.8, 6).rotateX(Math.PI / 2).translate(0, 1.2, 0)];
+      for (const pc of pieces) kit.push(tinted(pc.applyMatrix4(M2), wht, 0));
+      kit.push(tinted(new THREE.BoxGeometry(0.9, 1.15, 1.8).translate(sd * 0.45, 0.58, 0).applyMatrix4(M2), '#e8e8e4', 0));   // the net (drawn as a pale box)
+    }
+    if (g.type === 'volley') {
+      const ang = Math.atan2(g.o.uz, g.o.ux), [nx, nz] = g.at(0, 0), y = walkAt(nx, nz), M2 = new THREE.Matrix4().makeRotationY(-ang).setPosition(nx, y, nz);
+      for (const sd of [-1, 1]) kit.push(tinted(new THREE.CylinderGeometry(0.05, 0.05, 2.55, 8).translate(0, 1.27, sd * 4.6).applyMatrix4(M2), '#d9d9d4', 0));
+      kit.push(tinted(new THREE.BoxGeometry(0.03, 0.9, 9.0).translate(0, 1.98, 0).applyMatrix4(M2), '#2b2b2f', 0), tinted(new THREE.BoxGeometry(0.05, 0.08, 9.0).translate(0, 2.45, 0).applyMatrix4(M2), wht, 0));
+      for (const [a, b] of [[-8, 0], [8, 0]]) { const [lx, lz] = g.at(a, b); kit.push(tinted(new THREE.BoxGeometry(0.05, 0.02, 8).rotateY(-ang).translate(lx, walkAt(lx, lz) + 0.02, lz), '#3f6fa0', 0)); }   // boundary tapes
+      for (const sd of [-1, 1]) { const [lx, lz] = g.at(0, sd * 4); kit.push(tinted(new THREE.BoxGeometry(16, 0.02, 0.05).rotateY(-ang).translate(lx, walkAt(lx, lz) + 0.02, lz), '#3f6fa0', 0)); }
+    }
+    if (kit.length) group.add(new THREE.Mesh(mergeGeometries(kit), mat));
   }
 
   // ---- squirrels: hop about the lawns, pause, flee from you
@@ -250,7 +328,93 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
         p.y = walkAt(p.x, p.z);
       }
     }
-    // the bus: drives the campus drives, pulls in for a stop now and then
+    // conversations: one person talks (hands going), the others nod; the talker changes every few seconds
+    for (const c of chats) { c.next -= dt; if (c.next < 0) { c.talker = Math.floor(Math.random() * c.members.length); c.next = 2 + Math.random() * 4; c.laugh = Math.random() < 0.2 ? 1.2 : 0; } c.laugh = Math.max(0, (c.laugh || 0) - dt); }
+    // the games at La Plata
+    const toward = (p, tx, tz, sp) => { const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz); p.moving = d > 0.35; if (p.moving) { const st = Math.min(d, sp * dt); p.x += dx / d * st; p.z += dz / d * st; const want = Math.atan2(-dx, -dz); p.yaw += Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)) * Math.min(1, dt * 8); } p.y = walkAt(p.x, p.z); };
+    const faceTo = (p, x, z) => { const want = Math.atan2(-(x - p.x), -(z - p.z)); p.yaw += Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)) * Math.min(1, dt * 6); };
+    for (const g of games) {
+      const B = g.ball;
+      if (g.type === 'volley') {
+        B.t += dt / B.dur;
+        const f = Math.min(1, B.t), fx = B.fx ?? B.from.x, fz = B.fz ?? B.from.z;
+        const bx = fx + (B.to.x - fx) * f, bz = fz + (B.to.z - fz) * f, by = walkAt(bx, bz) + 2.0 + 4 * B.h * f * (1 - f) - (f > 0.95 ? 0.4 : 0);
+        g.ballMesh.position.set(bx, by, bz);
+        for (const p of g.players) { if (p === B.to) toward(p, p.home[0] + (bx - p.home[0]) * 0.3, p.home[1] + (bz - p.home[1]) * 0.3, 3); else toward(p, p.home[0] + Math.sin(time * 0.7 + p.phase * 9) * 0.6, p.home[1], 2); if (!p.moving) faceTo(p, bx, bz); p.hit = Math.max(0, (p.hit || 0) - dt); }
+        if (B.t >= 1) {   // contact: bump, set, then over the net
+          const R = B.to; B.c = B.side === R.side ? (B.c || 1) + 1 : 1; B.side = R.side; R.hit = 0.45; R.hitKind = B.c;
+          const mates = g.players.filter(p => p.side === R.side && p !== R), opp = g.players.filter(p => p.side !== R.side);
+          const next = B.c < 3 && Math.random() < 0.92 ? mates[Math.floor(Math.random() * mates.length)] : opp[Math.floor(Math.random() * opp.length)];
+          const over = next.side !== R.side;
+          Object.assign(B, { from: R, fx: R.x, fz: R.z, to: next, t: 0, dur: over ? (B.c >= 3 ? 0.8 : 1.3) : 0.95, h: over ? (B.c >= 3 ? 1.6 : 3.4) : 2.8 });
+        }
+      } else {   // soccer
+        const goalOf = sd => g.at(sd * 15.5, 0);
+        if (B.hold > 0) {
+          B.hold -= dt; const o = B.owner, [gx, gz] = goalOf(-o.side);
+          toward(o, o.x + (gx - o.x) * 0.02 * 60 * dt, o.z + (gz - o.z) * 0.02 * 60 * dt + Math.sin(time * 2 + o.phase) * 0.02, 2.6);
+          B.x = o.x - Math.sin(o.yaw) * 0.45; B.z = o.z - Math.cos(o.yaw) * 0.45; B.h = 0;
+          if (B.hold <= 0) {
+            const mates = g.players.filter(p => p.side === o.side && p !== o), opp = g.players.filter(p => p.side !== o.side), dGoal = Math.hypot(gx - o.x, gz - o.z);
+            if (dGoal < 12 && Math.random() < 0.55) Object.assign(B, { from: [B.x, B.z], to: [gx + (Math.random() - 0.5) * 1.4, gz + (Math.random() - 0.5) * 1.4], t: 0, dur: 0.7, arc: 0.6, shot: -o.side, recv: null });
+            else { const R = Math.random() < 0.2 ? opp[Math.floor(Math.random() * opp.length)] : mates[Math.floor(Math.random() * mates.length)];
+              Object.assign(B, { from: [B.x, B.z], to: [R.x + (Math.random() - 0.5) * 3, R.z + (Math.random() - 0.5) * 3], t: 0, dur: 0.8 + Math.random() * 0.7, arc: Math.random() < 0.25 ? 2.2 : 0, shot: 0, recv: R }); }
+          }
+        } else {
+          B.t += dt / B.dur; const f = Math.min(1, B.t);
+          B.x = B.from[0] + (B.to[0] - B.from[0]) * f; B.z = B.from[1] + (B.to[1] - B.from[1]) * f; B.h = 4 * B.arc * f * (1 - f);
+          if (B.recv) toward(B.recv, B.to[0], B.to[1], 4.5);
+          if (B.t >= 1) {
+            if (B.shot) { B.hold = 1.4; B.owner = g.players.find(p => p.side === B.shot && Math.hypot(p.home[0] - goalOf(B.shot)[0], p.home[1] - goalOf(B.shot)[1]) < 4) || g.players[0]; g.score = (g.score || 0) + 1; }   // goal; the keeper restarts
+            else { B.owner = B.recv; B.hold = 0.8 + Math.random() * 1.2; }
+          }
+        }
+        for (const p of g.players) if (p !== B.owner && p !== B.recv) { const bx = B.x, bz = B.z, pull = p.home[0] === goalOf(p.side)[0] ? 0.08 : 0.35;
+          toward(p, p.home[0] + (bx - p.home[0]) * pull + Math.sin(time * 0.6 + p.phase * 7) * 1.2, p.home[1] + (bz - p.home[1]) * pull, 3); if (!p.moving) faceTo(p, bx, bz); }
+        g.ballMesh.position.set(B.x, walkAt(B.x, B.z) + 0.12 + B.h, B.z);
+      }
+    }
+    // traffic: follow the drives, slow for whoever is ahead (you, another car)
+    for (const c of cars) {
+      const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw); let blocked = false;
+      const chk = (x, z, len) => { const rx = x - c.x, rz = z - c.z, ah = rx * fx + rz * fz, lat = Math.abs(rx * fz - rz * fx); return ah > 0 && ah < len && lat < 2.0; };
+      if (chk(cam.x, cam.z, 9)) blocked = true;
+      for (const o of cars) if (o !== c && chk(o.x, o.z, 8)) { blocked = true; break; }
+      for (const b of buses) if (chk(b.x, b.z, 12)) { blocked = true; break; }
+      c.stun = Math.max(0, (c.stun || 0) - dt);
+      c.speed += ((blocked || c.stun > 0 ? 0 : c.cruise) - c.speed) * Math.min(1, dt * (blocked ? 4 : 0.9));
+      advance(c, dt); c.y = walkAt(c.x, c.z);
+      carMesh.setMatrixAt(cars.indexOf(c), m4.compose(v.set(c.x, c.y, c.z), q.setFromAxisAngle(sc.set(0, 1, 0), c.yaw), one));
+      // solid to you on foot; when you're driving, a hit is a crash
+      const rx = cam.x - c.x, rz = cam.z - c.z, along = rx * fx + rz * fz, side = rx * -fz + rz * fx, hl = 2.2 + 0.35, hw = 0.9 + 0.35;
+      if (api.driving) { if (Math.hypot(rx, rz) < 3.1 && cam.y < c.y + 2) { if (!(c.hitCool > 0)) { api.onCrash?.(c); c.hitCool = 2; c.stun = 3; } } }
+      else if (Math.abs(along) < hl && Math.abs(side) < hw && cam.y < c.y + 1.6) {
+        if (hl - Math.abs(along) < hw - Math.abs(side)) { const k = Math.sign(along) * hl - along; cam.x += fx * k; cam.z += fz * k; } else { const k = Math.sign(side) * hw - side; cam.x += -fz * k; cam.z += fx * k; }
+      }
+      c.hitCool = Math.max(0, (c.hitCool || 0) - dt);
+    }
+    if (cars.length) carMesh.instanceMatrix.needsUpdate = true;
+    // Shuttle-UM buses on the real routes, pausing at the real stops
+    buses.forEach((b, i) => {
+      const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), rx = cam.x - b.x, rz = cam.z - b.z, ahead = rx * fx + rz * fz, lat = rx * fz - rz * fx;
+      const blocked = ahead > 0 && ahead < b.L / 2 + 7 && Math.abs(lat) < 2.2;
+      if (b.wait > 0) b.wait -= dt;
+      b.speed += ((blocked || b.wait > 0 ? 0 : 8) - b.speed) * Math.min(1, dt * (blocked ? 4 : 0.8));
+      const s0 = b.s; b.s += b.dir * b.speed * dt;
+      if (b.s > b.len) { b.s = b.len; b.dir = -1; b.wait = 6; } if (b.s < 0) { b.s = 0; b.dir = 1; b.wait = 6; }   // turn round at the end of the stretch
+      for (let k = 0; k < b.stops.length; k++) { const st = b.stops[k]; if (k !== b.last && Math.min(s0, b.s) < st && Math.max(s0, b.s) >= st) { b.wait = 9; b.last = k; break; } }
+      let j = 1; while (j < b.cum.length - 1 && b.cum[j] < b.s) j++;
+      const a = b.pts[j - 1], c2 = b.pts[j], seg = b.cum[j] - b.cum[j - 1] || 1, t = (b.s - b.cum[j - 1]) / seg, dx = c2[0] - a[0], dz = c2[1] - a[1], L = Math.hypot(dx, dz) || 1;
+      b.x = a[0] + dx * t + (-dz / L) * 2.0 * b.dir; b.z = a[1] + dz * t + (dx / L) * 2.0 * b.dir;
+      const want = Math.atan2(-dx * b.dir, -dz * b.dir); b.yaw += Math.atan2(Math.sin(want - b.yaw), Math.cos(want - b.yaw)) * Math.min(1, dt * 3);
+      b.y = walkAt(b.x, b.z); busMeshes[i].position.set(b.x, b.y, b.z); busMeshes[i].rotation.set(0, b.yaw, 0);
+      const along = rx * fx + rz * fz, side = rx * -fz + rz * fx, hl = b.L / 2 + 0.35, hw = b.W / 2 + 0.35;
+      if (api.driving) { if (Math.abs(along) < hl + 1.5 && Math.abs(side) < hw + 0.8 && !(b.hitCool > 0)) { api.onCrash?.(b); b.hitCool = 2; } b.hitCool = Math.max(0, (b.hitCool || 0) - dt); }
+      else if (Math.abs(along) < hl && Math.abs(side) < hw && cam.y < b.y + 3.2) {
+        if (hl - Math.abs(along) < hw - Math.abs(side)) { const k = Math.sign(along) * hl - along; cam.x += fx * k; cam.z += fz * k; } else { const k = Math.sign(side) * hw - side; cam.x += -fz * k; cam.z += fx * k; }
+      }
+    });
+    // (the old single bus)
     if (bus) {
       bus.stop = (bus.stop || 0) - dt; bus.next = (bus.next ?? 50) - dt;
       if (bus.next < 0) { bus.stop = 9; bus.next = 55 + Math.random() * 40; }
@@ -274,6 +438,19 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
       if (p.kind === 'walk') { advance(p, dt); p.y = walkAt(p.x, p.z); }
       else if (p.kind === 'bike') { advance(p, dt); p.y = walkAt(p.x, p.z); p.phase = (p.phase + p.speed * dt / 2.1) % 1; const c = p.phase * Math.PI * 2;
         p.lean = 0.32; p.legs = [-0.75 + Math.sin(c) * 0.5, -0.75 - Math.sin(c) * 0.5]; p.arms = [-0.95, -0.95]; p.armsZ = [0.1, -0.1]; p.bob = 0.1; }
+      else if (p.kind === 'chat') {
+        const c = chats.find(c2 => c2.members.includes(p)), talking = c && c.members[c.talker] === p, tt = time + p.phase;
+        p.legs = [0, 0]; p.bob = c && c.laugh > 0 ? Math.abs(Math.sin(tt * 14)) * 0.03 : 0;
+        if (talking) { p.arms = [-0.5 - Math.abs(Math.sin(tt * 2.3)) * 0.6, -0.2 - Math.abs(Math.sin(tt * 1.7 + 1)) * 0.4]; p.armsZ = [0.25 + Math.sin(tt * 3) * 0.15, -0.2]; }
+        else { p.arms = [Math.sin(tt * 0.4) * 0.05, 0.05]; p.armsZ = [0.12, -0.12]; if (p.fem && Math.sin(tt * 0.3) > 0.7) { p.arms[0] = -0.25; p.armsZ[0] = 0.6; } }
+        p.y = walkAt(p.x, p.z);
+      }
+      else if (p.kind === 'play') {
+        if (p.moving) { p.phase = (p.phase + dt / 0.75) % 1; const sw = Math.sin(p.phase * Math.PI * 2); p.legs = [sw * 0.8, -sw * 0.8]; p.arms = [-sw * 0.7, sw * 0.7]; p.bob = Math.abs(sw) * 0.08; }
+        else { p.legs = [0.12, -0.12]; p.arms = [-0.35, -0.35]; p.bob = 0; }
+        p.armsZ = [0.12, -0.12];
+        if (p.hit > 0) { if (p.hitKind === 1) { p.arms = [-1.25, -1.25]; p.armsZ = [-0.25, 0.25]; } else { p.arms = [-2.9, -2.9]; p.armsZ = [0.15, -0.15]; if (p.hitKind >= 3) p.bob = Math.sin(p.hit / 0.45 * Math.PI) * 0.6; } }
+      }
       else if (p.kind === 'guide' || p.kind === 'tourist') {
         if (p.moving) { p.phase = (p.phase + dt / 1.6) % 1; const sw = Math.sin(p.phase * Math.PI * 2); p.legs = [sw * 0.5, -sw * 0.5]; p.arms = [-sw * 0.45, sw * 0.45]; p.bob = Math.abs(sw) * 0.04; }
         else { p.legs = [0, 0]; p.bob = 0; p.arms = [0, 0]; }
@@ -286,7 +463,7 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
       if (p.lie) { e.set(-Math.PI / 2, p.yaw, 0, 'YXZ'); q.setFromEuler(e); base.compose(v.set(p.x, p.y + 0.24, p.z), q, one); base.multiply(loc.makeTranslation(0, -1.0, 0)); } // on their stomach
       else { q.setFromAxisAngle(v.set(0, 1, 0), p.yaw); base.compose(v.set(p.x, p.y + p.bob, p.z), q, one);
         if (p.lean) base.multiply(loc.makeTranslation(0, 0.9, 0)).multiply(m4.makeRotationX(-p.lean)).multiply(loc.makeTranslation(0, -0.9, 0)); }
-      M.torso.setMatrixAt(i, base); M.head.setMatrixAt(i, base); M.hair.setMatrixAt(i, base);
+      M.torso.setMatrixAt(i, base); M.head.setMatrixAt(i, base); M.hair.setMatrixAt(i, base); M.long.setMatrixAt(i, p.fem ? base : m4.makeScale(0, 0, 0));
       if (p.hasBag) M.bag.setMatrixAt(i, base); else M.bag.setMatrixAt(i, m4.makeScale(0, 0, 0));
       for (const s of [0, 1]) {
         e.set(p.legs[s], 0, 0); loc.compose(v.set(s ? 0.11 : -0.11, 0.86, 0), q.setFromEuler(e), one); M.leg.setMatrixAt(i * 2 + s, m4.multiplyMatrices(base, loc));
@@ -381,5 +558,6 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
     if (Math.hypot(x - pos.x, z - pos.z) < 1.7 && y - pos.y > 0.4 && y - pos.y < 2.8 && disc.k > 0.2 && disc.k < 0.95) { disc.caught = { t: 0, to: disc.to === disc.a ? disc.b : disc.a, px: pos.x }; disc.caught.to = disc.to; return true; }
     return false;
   }
-  return { update, people, squirrels, groups, feed, tryCatch, bus, tour, frisbee: disc };
+  Object.assign(api, { update, people, squirrels, groups, feed, tryCatch, bus, buses, cars, chats, games, tour, frisbee: disc });
+  return api;
 }

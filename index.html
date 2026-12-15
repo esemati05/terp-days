@@ -131,7 +131,7 @@
   #stick, #tbtns { display: none; }
   body.touch #stick { display: block; position: fixed; z-index: 6; left: 26px; bottom: 30px; width: 124px; height: 124px; border-radius: 50%; background: rgb(244 234 213 / .25); border: 2px solid rgb(244 234 213 / .55); touch-action: none; }
   body.touch #stick .knob { position: absolute; left: 37px; top: 37px; width: 50px; height: 50px; border-radius: 50%; background: rgb(244 234 213 / .85); }
-  body.touch #tbtns { display: flex; position: fixed; z-index: 6; right: 14px; bottom: 82px; flex-direction: column; gap: 10px; }
+  body.touch #tbtns { display: flex; position: fixed; z-index: 6; right: 14px; bottom: 178px; flex-direction: column; gap: 10px; }
   body.touch #act.show { display: block; width: 74px; height: 74px; font-size: 32px; background: var(--red); color: var(--paper); }
   body.touch.run #t-run { background: var(--gold); }
   body.touch #hint { display: none; }
@@ -141,6 +141,9 @@
   body.touch #place { top: 104px; left: 14px; transform: none; font-size: 13px; }
   body.touch #toasts { top: 172px; font-size: 13px; }
   body.touch #buttons small { display: none; }
+  /* phones: the button bar wraps into a grid on the right, above the jump/run buttons' column, never off-screen */
+  body.touch #buttons { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 210px; gap: 7px; }
+  body.touch #buttons button { width: 46px; height: 46px; font-size: 20px; }
 
   /* sky chip: time of day and weather */
   #skychip { top: 14px; right: 176px; z-index: 6; padding: 6px 12px; border-radius: 999px; border: 0; background: rgb(244 234 213 / .88); font: inherit; font-size: 13px; cursor: pointer; box-shadow: 0 3px 12px rgb(40 20 10 / .2); }
@@ -176,6 +179,24 @@
   .ach div { padding: 6px 8px; border-radius: 10px; background: rgb(59 42 32 / .07); font-size: 12px; opacity: .55; }
   .ach div.got { opacity: 1; background: rgb(224 181 58 / .25); }
   .ach b { display: block; font-size: 13px; }
+
+  /* perks: the radar tablet and the Anki deck */
+  #tablet { position: fixed; left: 50%; bottom: 18px; z-index: 14; transform: translate(-50%, 130%) rotateX(35deg); transition: transform .45s cubic-bezier(.2,1.3,.4,1); pointer-events: none; perspective: 600px; }
+  #tablet.on { transform: translate(-50%, 0) rotateX(0deg); }
+  #tablet .bezel { width: 300px; padding: 14px 14px 10px; border-radius: 26px; background: #1d1f22; box-shadow: 0 14px 40px rgb(0 0 0 / .45), inset 0 0 0 2px #3a3d42; color: #8dffb0; font: 600 12px/1.3 ui-monospace, Menlo, monospace; text-align: center; }
+  #tablet .cam { width: 6px; height: 6px; border-radius: 50%; background: #3a3d42; margin: 0 auto 8px; }
+  #tablet canvas { width: 272px; height: 272px; border-radius: 14px; background: #04140b; display: block; }
+  #tablet .rtitle { margin-top: 8px; letter-spacing: .2em; } #rcount { color: #ff8fc8; font-size: 14px; margin-top: 2px; } #tablet .rhint { color: #6a8f76; font-size: 10px; margin-top: 4px; }
+  body.touch #tablet .bezel { width: 230px; } body.touch #tablet canvas { width: 202px; height: 202px; }
+  .flash { perspective: 900px; height: 190px; margin: 10px 0; cursor: pointer; }
+  .flash .inner { position: relative; width: 100%; height: 100%; transition: transform .5s; transform-style: preserve-3d; }
+  .flash.flipped .inner { transform: rotateY(180deg); }
+  .flash .face { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 14px; display: flex; align-items: center; justify-content: center; padding: 18px; text-align: center; font-size: 18px; background: #fffdf8; box-shadow: 0 4px 14px rgb(40 20 10 / .18); }
+  .flash .back { transform: rotateY(180deg); background: #f7efe0; }
+  .anki-row { display: flex; gap: 8px; justify-content: center; } .anki-row[hidden] { display: none; }
+  .anki-row button { border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; cursor: pointer; background: rgb(59 42 32 / .1); }
+  .anki-row button.primary { background: var(--red); color: #fff; }
+  #journal-perks div.locked { opacity: .45; }
 </style>
 </head>
 <body>
@@ -192,6 +213,9 @@
 <div id="buttons" class="hud">
   <button id="btn-photo" title="Photo mode (P)">📷<small>P</small></button>
   <button id="btn-wardrobe" title="Wardrobe (C)">👕<small>C</small></button>
+  <button id="btn-radar" class="perk" title="Huzz Radar (R)" hidden>📡<small>R</small></button>
+  <button id="btn-anki" class="perk" title="Anki cards (N)" hidden>🗂️<small>N</small></button>
+  <button id="btn-car" class="perk" title="The Coupe (K)" hidden>🏎️<small>K</small></button>
   <button id="btn-wings" title="Terrapin wings: fly (G)">🕊️<small>G</small></button>
   <button id="btn-lime" title="Summon a Lime (L)">🛴<small>L</small></button>
   <button id="btn-journal" title="Journal (J)">🗒️<small>J</small></button>
@@ -229,6 +253,7 @@
   <p class="keys">E interact · F offering · L summon a Lime · Shift turbo on a Lime · B textbook · I bag · J journal · Shift run · Space jump · Esc close</p>
   <div class="cols"><div><h3>Today's challenges</h3><ul id="journal-daily"></ul></div><div><h3>Achievements</h3><p id="journal-achn" class="hint" style="margin:4px 0"></p></div></div>
   <div class="ach" id="journal-ach"></div>
+  <h3 style="margin:14px 0 4px;font-weight:normal;font-style:italic;color:var(--red)">What each class standing unlocks</h3><div class="ach" id="journal-perks"></div>
   <button id="reset">Start over</button>
 </div></div>
 
@@ -241,6 +266,14 @@
   <div class="fine">Fan-made and unofficial. Not affiliated with the University of Maryland.<br>Map data © OpenStreetMap contributors · Campus GIS: UMD Facilities Management</div>
 </div>
 
+<div id="tablet"><div class="bezel"><div class="cam"></div><canvas id="radar" width="320" height="320"></canvas>
+  <div class="rtitle">HUZZ RADAR</div><div id="rcount"></div><div class="rhint">R to put away</div></div></div>
+<div id="anki" class="modal"><div class="card"><button class="close" aria-label="Close">×</button>
+  <h2>Anki</h2><div class="seg" id="anki-decks"></div>
+  <div class="flash" id="flash-card"><div class="inner"><div class="face front" id="anki-front"></div><div class="face back" id="anki-back"></div></div></div>
+  <div class="anki-row" id="anki-show"><button id="anki-flip" class="primary">Show answer <small>(Space)</small></button></div>
+  <div class="anki-row" id="anki-rate" hidden><button data-r="0">Again <small>1</small></button><button data-r="1">Hard <small>2</small></button><button data-r="2" class="primary">Good <small>3</small></button><button data-r="3">Easy <small>4</small></button></div>
+  <p class="hint" id="anki-stats"></p></div></div>
 <div id="wardrobe" class="modal"><div class="card"><button class="close" aria-label="Close">×</button>
   <h2>Wardrobe</h2><p class="hint">Dress your Terp. More unlocks as your class standing goes up.</p>
   <div id="wardrobe-rows"></div></div></div>

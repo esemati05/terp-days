@@ -289,7 +289,7 @@ export function createExtras({ scene, camera, canvas, renderNow, player, game, n
   });
 
   // ---------------------------------------------------------------- per frame
-  let acc = 0;
+  let acc = 0, chatT = 2;
   function update(dt) {
     day.update(dt); day.rainUpdate(dt, camera.position);
     const n = day.clock.night; halo.material.opacity = n; pool.material.opacity = n * 0.55; halo.visible = pool.visible = n > 0.02;
@@ -302,6 +302,10 @@ export function createExtras({ scene, camera, canvas, renderNow, player, game, n
       S.catches = (S.catches || 0) + 1; game.save(); game.toast('🥏 Nice catch! You throw it back.'); game.gain(12, 'Caught the frisbee');
       const f = npcs.frisbee; if (f) emotes.show(f.caught?.to?.partner || f.a, 'wow');
     }
+    // speech bubbles over the conversations near you, now and then
+    chatT -= dt;
+    if (chatT < 0 && npcs.chats) { chatT = 1.2 + Math.random() * 1.5; const p0 = player.pos, near = npcs.chats.filter(c => Math.hypot(c.x - p0.x, c.z - p0.z) < 45);
+      if (near.length) { const c = near[Math.floor(Math.random() * near.length)]; emotes.show(c.members[c.talker], c.laugh > 0 ? 'note' : 'talk'); } }
     acc += dt;
     if (acc > 1) {
       acc = 0;
