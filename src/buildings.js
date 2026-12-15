@@ -141,7 +141,7 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
   const wallBase = new THREE.Color(palette.wall), hsl = {};
   wallBase.getHSL(hsl);
   for (const b0 of data.buildings) {
-    const sty = styleFor(b0), b = { ...b0, h: sty.h ?? b0.h, lv: sty.lv ?? b0.lv };
+    const sty = styleFor(b0), b = { ...b0, h: sty.h ?? b0.h, lv: sty.lv ?? b0.lv, rings: sty.ring ? [sty.ring] : b0.rings, wings: sty.wings || b0.wings }; // a style may correct the footprint or roofs (from photos)
     const rings = b.rings.map(toPts), outer = rings[0];
     // level pad: median ground along the outline (sampled every ~4 m)
     const g = [];
@@ -159,7 +159,7 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
     const rec = { id: b.id, name: b.name, rings, base, top, h: b.h, eave: eaveMin ?? b.h, wings, box: [x0, z0, x1, z1] };
     records.push(rec);
     grid.add(rec, x0, z0, x1, z1);
-    if (skip.has(b.id)) continue;
+    if (skip.has(b.id) || sty.hidden) { rec.style = sty; continue; }   // hidden: modelled by hand in landmarks/umd.js
     extruded++;
 
     const key = `${Math.floor((x0 + x1) / 2 / CHUNK)},${Math.floor((z0 + z1) / 2 / CHUNK)}`;

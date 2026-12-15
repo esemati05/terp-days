@@ -78,12 +78,15 @@ export function planTerrace(plan, rec, heightAt0) {
   const ux = (e.b[0] - e.a[0]) / e.L, uz = (e.b[1] - e.a[1]) / e.L;
   const at = (s, t) => [e.m[0] + ux * s + e.n[0] * t, e.m[1] + uz * s + e.n[1] * t];
   const D = 3.6, W = Math.min(e.L * 0.95, 15.5), y = rec.base;
-  const lawnY = heightAt0(...at(0, D + 18.5)), drop = Math.max(1.6, y - lawnY), midY = y - drop * 0.5;
-  // zones measured outward from the portico front (D): landing, centre stair, middle landing, front wall / end stairs
-  plan.terrace = { e, ux, uz, at, y, D, W, depth: D + 17, width: 46, zones: { midY, lawnY: y - drop, half: 23 } };
+  // Zones measured from the UMD Facilities site plan (17.2 px/m), in metres out from the portico front (t = 0 at D):
+  //   upper level to 12.7 (concrete, a brick plaza 8.1 m wide with Testudo, brick squares either side)
+  //   centre stair 12.7-16.4 (11.6 m wide, hedges either side), middle landing 16.4-21.1 in three brick bays,
+  //   then a low wall in the centre bay and steps down to the lawn in the two outer bays, to 24.0. 31.6 m wide.
+  const Z = { up: 12.7, st: 16.4, mid: 21.1, end: 24.0, half: 15.8, stairHalf: 5.8, wallHalf: 6.4 };
+  const lawnY = heightAt0(...at(0, D + Z.end + 2)), drop = Math.max(1.6, y - lawnY), midY = y - drop * 0.5;
+  plan.terrace = { e, ux, uz, at, y, D, W, depth: D + Z.end, width: Z.half * 2, zones: { ...Z, midY, lawnY: y - drop } };
 }
 
-// Ground paint additions: the brick and concrete surfaces, replacing the OSM fountain's water rectangle.
 export function groundAreas(data, plan) {
   if (!plan) return;
   data.areas = data.areas.filter(a => !(a.name && /McKeldin Mall fountain/i.test(a.name)));
@@ -101,9 +104,12 @@ export function groundAreas(data, plan) {
 
 export function terraceAreas(data, plan) {
   const T = plan?.terrace; if (!T) return;
-  const { at, width, depth } = T, ring = [];
-  for (const [s, t] of [[-width / 2, 0], [width / 2, 0], [width / 2, depth + 1], [-width / 2, depth + 1]]) ring.push(...at(s, t));
-  data.areas.push({ k: 'brick', rings: [ring] });
+  const { at, D, zones: Z } = T;
+  const quad = (s0, s1, t0, t1) => { const r = []; for (const [s, t] of [[s0, t0], [s1, t0], [s1, t1], [s0, t1]]) r.push(...at(s, t)); return r; };
+  data.areas.push({ k: 'concrete', rings: [quad(-Z.half, Z.half, 0, D + Z.end + 0.3)] });
+  // the brick: the central plaza (Testudo), the two planting squares, the three bays of the middle landing (site plan)
+  data.areas.push({ k: 'brick', rings: [quad(-4.05, 4.05, 0.6, 14.5), quad(-13.45, -6.1, 5.2, 9.6), quad(6.1, 13.45, 5.2, 9.6),
+    quad(-14.8, -7.4, D + Z.st + 0.2, D + Z.mid - 0.2), quad(-5.9, 5.9, D + Z.st + 0.2, D + Z.mid - 0.2), quad(7.4, 14.8, D + Z.st + 0.2, D + Z.mid - 0.2)] });
 }
 
 // The walks that run along both long sides of the Mall under the trees: replace OSM's curvy pieces with one wide,
@@ -157,16 +163,17 @@ export function surface(plan, heightAt) {
       const y0 = plan.pools[plan.pools.length - 1].y, y1 = heightAt(plan.plazaX1, z), k = (x - plan.xe) / (plan.plazaX1 - plan.xe);
       return Math.max(g, y0 + (y1 - y0) * k);
     }
+    for (const f of plan.extraSurfaces || []) { const y = f(x, z, g); if (y != null) return y; }  // e.g. ESJ's sunken court
     const T = plan.terrace;
     if (T) {
       const dx = x - T.e.m[0], dz = z - T.e.m[1], s = dx * T.ux + dz * T.uz, t = dx * T.e.n[0] + dz * T.e.n[1] - T.D;
-      const { midY, lawnY, half } = T.zones, as = Math.abs(s), doorY = T.y;
-      if (as <= half && t >= -T.D && t <= 17.2) {
-        if (t < 3) return Math.max(g, doorY);                                             // door landing (and under the portico)
-        if (t < 7) return as < 6.3 ? doorY - (doorY - midY) * Math.min(1, (t - 3) / 4) : Math.max(g, doorY); // centre stair; upper level
-        if (t < 13) return Math.max(g, midY);                                             // middle landing
-        if (as < 12.6) return Math.max(g, t < 16 ? midY + 0.75 : g);                      // the low front wall's top
-        return Math.max(g, midY - (midY - lawnY) * Math.min(1, (t - 13) / 4));            // end stairs to the lawn
+      const Z = T.zones, { midY, lawnY, half } = Z, as = Math.abs(s), doorY = T.y;
+      if (as <= half && t >= -T.D && t <= Z.end + 0.2) {
+        if (t < Z.up) return Math.max(g, doorY);                                              // door level: the upper plaza
+        if (t < Z.st) return as < Z.stairHalf ? doorY - (doorY - midY) * (t - Z.up) / (Z.st - Z.up) : Math.max(g, doorY - (doorY - midY) * 0.5); // centre stair; hedge beds
+        if (t < Z.mid) return Math.max(g, midY);                                              // middle landing
+        if (as < Z.wallHalf + 0.6) return Math.max(g, midY + 0.75);                          // the low front wall's top
+        return Math.max(g, midY - (midY - lawnY) * Math.min(1, (t - Z.mid) / (Z.end - Z.mid))); // steps to the lawn
       }
     }
     return g;

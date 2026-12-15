@@ -65,7 +65,6 @@ export function facingEdge(rec, target, minLen = 10) {
 const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 // Features per building, from Google Earth 3D views (Dec 2026). Only what was clearly visible is listed.
 const SPECS = [
-  { name: /H J Patterson Hall/i, porticos: [{ dir: 'S', f: 0.12, cols: 4, w: 9.5 }, { dir: 'S', f: 0.88, cols: 4, w: 9.5 }] },
   { name: /Thomas V\. Miller|Administration Building/i, porticos: [{ dir: 'W', f: 0.5, cols: 6, w: 15 }] },
   { name: /Symons Hall/i, dormers: 'all', porticos: [{ dir: 'S', f: 0.5, cols: 4, w: 7, h: 8 }] },
   { name: /Marie Mount Hall/i, dormers: 'all' },
@@ -97,6 +96,15 @@ export function buildUMD({ data, records, heightAt }) {
   const P = [], place = findPlaces(data, records), out = { place, testudo: null, solids: [] };
   const push = (geo, col) => P.push(paint(geo.index ? geo.toNonIndexed() : geo, col));
   const white = '#f1ebdf', granite = '#8d8a86', step = '#cfc6b8';
+  // a hip roof over an axis-aligned rectangle, ridge along its long side (both windings, so it shows from any side)
+  function hipRoof(x0, x1, z0, z1, y, r, col) {
+    const alongZ = z1 - z0 >= x1 - x0, w = (alongZ ? x1 - x0 : z1 - z0) / 2, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
+    const R0 = alongZ ? [xm, y + r, z0 + w] : [x0 + w, y + r, zm], R1 = alongZ ? [xm, y + r, z1 - w] : [x1 - w, y + r, zm];
+    const A = [x0, y, z0], B = [x1, y, z0], C = [x1, y, z1], D = [x0, y, z1];
+    const tris = alongZ ? [[A, D, R1], [A, R1, R0], [B, R0, R1], [B, R1, C], [A, R0, B], [D, C, R1]] : [[A, R0, B], [B, R0, R1], [D, R1, R0], [D, C, R1], [A, D, R0], [B, R1, C]];
+    const pts = []; for (const [p, q, t] of tris) pts.push(...p, ...q, ...t, ...t, ...q, ...p);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.computeVertexNormals(); push(g, col);
+  }
 
   // A white Georgian portico: steps, columns, entablature and pediment, standing proud of the wall.
   function portico(rec, target, { cols = 6, height = null, width = null, edge = null } = {}) {
@@ -195,7 +203,7 @@ export function buildUMD({ data, records, heightAt }) {
   // with arched doorways (dark double doors in each), tall white columns standing on it with a balcony railing
   // between them, an entablature carrying an inscription, and a pediment (McKeldin's has a round window).
   function grandPortico(rec, e, o) {
-    const { cols, W, D, baseH, colTop, ped, arches = 3, text, oculus = false, backCols = true, archR = 1.1 } = o;
+    const { cols, W, D, baseH, colTop, ped, arches = 3, text, oculus = false, backCols = true, archR = 1.1, dentils = false, lanterns = false, centreDoor = false } = o;
     const ux = (e.b[0] - e.a[0]) / e.L, uz = (e.b[1] - e.a[1]) / e.L, ang = Math.atan2(uz, -ux), y0 = rec.base; // local +z faces out
     const stone = '#ddd3bf', stone2 = '#d2c7b1', white = '#f2ece0', dark = '#252321', doorC = '#3b3631';
     const place = g => g.rotateY(ang).translate(e.m[0] + e.n[0] * (D / 2), y0, e.m[1] + e.n[1] * (D / 2));
@@ -238,6 +246,27 @@ export function buildUMD({ data, records, heightAt }) {
     push(place(new THREE.ExtrudeGeometry(rake, { depth: 0.3, bevelEnabled: false }).translate(0, colTop + 1.55, D / 2 + 0.2)), '#e9e2d4');
     const roofT = new THREE.Shape(); roofT.moveTo(-W / 2 - 0.9, 0); roofT.lineTo(W / 2 + 0.9, 0); roofT.lineTo(0, ped + 0.45); roofT.closePath();
     push(place(new THREE.ExtrudeGeometry(roofT, { depth: D + 0.9, bevelEnabled: false }).translate(0, colTop + 1.62, -D / 2 - 0.3).scale(1, 1, 1)), '#4a4744');
+    if (dentils) {   // a row of small blocks under the cornice and up both rakes of the pediment
+      const n = Math.round((W + 1.2) / 0.32);
+      for (let k = 0; k <= n; k++) push(place(new THREE.BoxGeometry(0.14, 0.2, 0.16).translate(-W / 2 - 0.6 + k * (W + 1.2) / n, colTop + 1.17, D / 2 + 0.47)), white);
+      const rl = Math.hypot(W / 2 + 0.6, ped), ra = Math.atan2(ped, W / 2 + 0.6), m = Math.round(rl / 0.34);
+      for (const sd of [-1, 1]) for (let k = 1; k < m; k++) { const f = k / m, x = sd * (W / 2 + 0.6) * (1 - f), y = colTop + 1.55 + ped * f - 0.22;
+        push(place(new THREE.BoxGeometry(0.14, 0.18, 0.16).rotateZ(-sd * ra).translate(x, y, D / 2 + 0.35)), white); }
+    }
+    if (centreDoor && arches === 3) {   // the middle arch is the entrance: a white door with a transom, lit by a hanging lantern
+      push(place(new THREE.BoxGeometry(1.2, 2.25, 0.08).translate(0, 1.12, D / 2 + 0.13)), '#e9e4da');
+      push(place(new THREE.BoxGeometry(0.5, 0.55, 0.04).translate(0, 1.35, D / 2 + 0.18)), '#3a4650');
+    }
+    if (lanterns) {   // black carriage lanterns on the stone between the arches, one hanging in the centre arch
+      for (const x of [-W / 2 + gap * 1.5, -W / 2 + gap * 2.5]) {
+        push(place(new THREE.BoxGeometry(0.06, 0.06, 0.3).translate(x, baseH * 0.78, D / 2 + 0.2)), '#151515');
+        push(place(new THREE.CylinderGeometry(0.17, 0.12, 0.42, 6).translate(x, baseH * 0.72, D / 2 + 0.36)), '#1b1b1b');
+        push(place(new THREE.CylinderGeometry(0.13, 0.13, 0.28, 6).translate(x, baseH * 0.72, D / 2 + 0.36)), '#f3dfae');
+        push(place(new THREE.ConeGeometry(0.2, 0.14, 6).translate(x, baseH * 0.72 + 0.27, D / 2 + 0.36)), '#151515');
+      }
+      push(place(new THREE.CylinderGeometry(0.15, 0.1, 0.36, 6).translate(0, Math.min(baseH * 0.48, 2.6) + 0.6, D / 2 - 0.4)), '#1b1b1b');
+      push(place(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 6).translate(0, Math.min(baseH * 0.48, 2.6) + 0.6, D / 2 - 0.4)), '#f3dfae');
+    }
     if (oculus) {
       push(place(new THREE.TorusGeometry(0.62, 0.1, 6, 20).translate(0, colTop + 1.55 + ped * 0.42, D / 2 + 0.52)), white);
       push(place(new THREE.CircleGeometry(0.6, 20).translate(0, colTop + 1.55 + ped * 0.42, D / 2 + 0.5)), '#2f3a40');
@@ -245,37 +274,64 @@ export function buildUMD({ data, records, heightAt }) {
     return { ang, place };
   }
 
-  // McKeldin's terrace (photo): from the doors, a short upper landing, a broad central stair between brick walls
-  // down to a middle landing with benches, a low brick front wall with stone piers in the centre, and wide stairs
-  // down to the lawn at both ends. Hedges along the building. Its walkable surface is in mallplan.surface().
+  // McKeldin's terrace, laid out from the UMD Facilities site plan (17.2 px/m) and dressed from the photo:
+  //   upper level (door level): concrete, a brick plaza 8.1 m wide running out from the doors with Testudo in it,
+  //     and a brick planting square either side, each with a clipped evergreen;
+  //   a centre stair 11.6 m wide down to the middle landing, with brick cheek walls, flanked by L-shaped beds of
+  //     rounded boxwood;
+  //   the middle landing in three brick bays, a low brick wall with stone piers across the centre bay, and steps
+  //     down to the lawn in the two outer bays; brick side walls. Its walkable surface is in mallplan.surface().
   function mckeldinTerrace(T) {
-    const { at, ux, uz, y: doorY, D, zones } = T, ang = Math.atan2(-uz, ux), brick = '#9a4a36', cap = '#d9cfbc', stepC = '#d6ccb9', pave = '#a4563f';
-    const { midY, lawnY, half } = zones;
+    const { at, ux, uz, y: doorY, D, zones: Z } = T, ang = Math.atan2(-uz, ux), brick = '#9a4a36', brickP = '#a4563f', cap = '#d9cfbc', stepC = '#d6ccb9', conc = '#d4cab7';
+    const { midY, lawnY, half } = Z, U = t => D + t;  // U: zone distance (from the portico front) -> distance from the facade
     const box = (w, h, d, s, t, top, col) => { const [px, pz] = at(s, t); push(new THREE.BoxGeometry(w, h, d).rotateY(ang).translate(px, top - h / 2, pz), col); };
-    const deep = (top) => top - lawnY + 2.5; // blocks run down into the ground
-    // upper landing (door level), both sides full width
-    box(half * 2, deep(doorY), 7, 0, D + 3.5, doorY, pave);
-    // central stair: 8 steps from the door level to the middle landing
-    const n1 = 8; for (let k = 0; k < n1; k++) { const t = D + 3 + (k + 0.5) * 4 / n1, top = doorY - (k + 1) * (doorY - midY) / (n1 + 0.0001);
-      box(12.6, deep(top), 4 / n1 + 0.02, 0, t, top, stepC); }
-    // brick cheek walls either side of the central stair, with stone caps
-    for (const sd of [-1, 1]) { box(0.7, deep(doorY + 0.55), 4.4, sd * 6.7, D + 5, doorY + 0.55, brick); box(0.86, 0.14, 4.6, sd * 6.7, D + 5, doorY + 0.62, cap); }
-    // the upper level's front wall (both sides of the stair) with caps
-    for (const sd of [-1, 1]) { box(half - 7, deep(doorY + 0.5), 0.6, sd * (7 + (half - 7) / 2), D + 7, doorY + 0.5, brick); box(half - 7 + 0.2, 0.14, 0.76, sd * (7 + (half - 7) / 2), D + 7, doorY + 0.57, cap); }
-    // middle landing
-    box(half * 2, deep(midY), 6, 0, D + 10, midY, pave);
-    // the low front wall in the centre, protruding toward the lawn, with stone piers at its corners
-    box(24, deep(midY + 0.75), 3.2, 0, D + 14.4, midY + 0.75, brick);
-    box(24.2, 0.15, 3.4, 0, D + 14.4, midY + 0.82, cap);
-    for (const s of [-12, -8, 8, 12]) { box(1.3, deep(midY + 1.05), 1.3, s, D + 15.4, midY + 1.05, brick); box(1.5, 0.16, 1.5, s, D + 15.4, midY + 1.13, cap); }
-    // wide stairs down to the lawn at both ends
-    const n2 = Math.max(4, Math.round((midY - lawnY) / 0.17));
-    for (const sd of [-1, 1]) for (let k = 0; k < n2; k++) { const t = D + 13 + (k + 0.5) * 4 / n2, top = midY - (k + 1) * (midY - lawnY) / n2;
-      box(half - 12.5, deep(top), 4 / n2 + 0.02, sd * (12.5 + (half - 12.5) / 2), t, top, stepC); }
-    // hedges along the building on the upper level, and benches on the middle landing
-    for (const sd of [-1, 1]) for (let k = 0; k < 5; k++) { const [hx, hz] = at(sd * (9 + k * 2.4), D + 1.2); push(new THREE.BoxGeometry(2.5, 1.0, 1.4).rotateY(ang).translate(hx, doorY + 0.5, hz), '#3f5a2e'); }
-    for (const s of [-3.5, 3.5]) { const [bx, bz] = at(s, D + 9); bench(bx, bz, ang + Math.PI, midY); }
-    for (const sd of [-1, 1]) { const [lx, lz] = at(sd * 8.5, D + 8.5); lamp(lx, lz, midY); }
+    const deep = top => top - lawnY + 2.5;  // blocks run down into the ground
+    const slab = (s0, s1, t0, t1, top, col) => box(s1 - s0, deep(top), t1 - t0, (s0 + s1) / 2, (t0 + t1) / 2, top, col);
+    const inset = (s0, s1, t0, t1, top, col) => box(s1 - s0, 0.04, t1 - t0, (s0 + s1) / 2, (t0 + t1) / 2, top + 0.02, col);
+    // upper level
+    slab(-half, half, 0, U(Z.up), doorY, conc);
+    inset(-4.05, 4.05, 0.6, 14.5, doorY, brickP);                                       // the brick plaza from the doors
+    for (const sd of [-1, 1]) {
+      inset(sd > 0 ? 6.1 : -13.45, sd > 0 ? 13.45 : -6.1, 5.2, 9.6, doorY, brickP);       // planting squares
+      const [ex, ez] = at(sd * 11.2, 7.4);                                               // a clipped evergreen in each (holly-like ball)
+      push(new THREE.CylinderGeometry(0.12, 0.16, 1.0, 6).translate(ex, doorY + 0.5, ez), '#5a4636');
+      push(new THREE.IcosahedronGeometry(1.35, 1).scale(1, 1.2, 1).translate(ex, doorY + 2.1, ez), '#34502c');
+      push(new THREE.IcosahedronGeometry(0.95, 1).translate(ex + 0.2, doorY + 3.2, ez - 0.1), '#3b5833');
+      push(new THREE.CylinderGeometry(1.6, 1.6, 0.12, 14).translate(ex, doorY + 0.06, ez), '#5b4532');  // mulch ring
+    }
+    // centre stair, cheek walls
+    const n1 = Math.max(6, Math.round((doorY - midY) / 0.16));
+    for (let k = 0; k < n1; k++) { const t = U(Z.up) + (k + 0.5) * (Z.st - Z.up) / n1, top = doorY - (k + 1) * (doorY - midY) / (n1 + 0.0001);
+      box(Z.stairHalf * 2, deep(top), (Z.st - Z.up) / n1 + 0.02, 0, t, top, stepC); }
+    for (const sd of [-1, 1]) { box(0.6, deep(doorY + 0.5), Z.st - Z.up + 0.4, sd * (Z.stairHalf + 0.3), U((Z.up + Z.st) / 2), doorY + 0.5, brick);
+      box(0.76, 0.14, Z.st - Z.up + 0.6, sd * (Z.stairHalf + 0.3), U((Z.up + Z.st) / 2), doorY + 0.57, cap); }
+    // hedge beds beside the stair (a step down from the upper level), with L-shaped masses of rounded boxwood
+    const bedY = doorY - (doorY - midY) * 0.5;
+    for (const sd of [-1, 1]) slab(sd > 0 ? Z.stairHalf + 0.6 : -half, sd > 0 ? half : -Z.stairHalf - 0.6, U(Z.up), U(Z.st), bedY, '#5d4a37');
+    const boxwood = (s, t, top) => { const [hx, hz] = at(s, t), r0 = 0.75 + ((s * 7.3 + t * 3.1) % 1 + 1) % 1 * 0.3;
+      push(new THREE.IcosahedronGeometry(r0, 1).scale(1, 0.85, 1).translate(hx, top + r0 * 0.7, hz), ((Math.round(s + t) % 2) ? '#5a7a3a' : '#668645')); };
+    for (const sd of [-1, 1]) {
+      // the L: a leg along the building side of the beds (s 6-13) and a leg out along the terrace edge (s 10-14)
+      for (let s2 = 6.6; s2 <= 13.2; s2 += 1.1) for (let t2 = 10.8; t2 <= 14.4; t2 += 1.1) boxwood(sd * s2, t2, t2 < U(Z.up) ? doorY : bedY);
+      for (let s2 = 10.2; s2 <= 14.4; s2 += 1.1) for (let t2 = 15.5; t2 <= 19.6; t2 += 1.1) boxwood(sd * s2, t2, bedY);
+    }
+    // middle landing, three brick bays split by piers
+    slab(-half, half, U(Z.st), U(Z.mid), midY, conc);
+    inset(-5.9, 5.9, U(Z.st) + 0.2, U(Z.mid) - 0.2, midY, brickP);
+    for (const sd of [-1, 1]) inset(sd > 0 ? 7.4 : -14.8, sd > 0 ? 14.8 : -7.4, U(Z.st) + 0.2, U(Z.mid) - 0.2, midY, brickP);
+    // the low wall across the centre bay, stone piers at the bay corners
+    box(Z.wallHalf * 2, deep(midY + 0.75), 0.6, 0, U(Z.mid) + 0.3, midY + 0.75, brick);
+    box(Z.wallHalf * 2 + 0.2, 0.14, 0.76, 0, U(Z.mid) + 0.3, midY + 0.82, cap);
+    for (const s of [-Z.wallHalf - 0.4, Z.wallHalf + 0.4]) for (const t of [U(Z.st) + 0.3, U(Z.mid) + 0.3]) { box(0.9, deep(midY + 1.05), 0.9, s, t, midY + 1.05, brick); box(1.06, 0.16, 1.06, s, t, midY + 1.13, cap); }
+    // steps to the lawn in the outer bays, brick side walls
+    const n2 = Math.max(4, Math.round((midY - lawnY) / 0.16));
+    for (const sd of [-1, 1]) for (let k = 0; k < n2; k++) { const t = U(Z.mid) + (k + 0.5) * (Z.end - Z.mid) / n2, top = midY - (k + 1) * (midY - lawnY) / n2;
+      box(half - Z.wallHalf - 0.8, deep(top), (Z.end - Z.mid) / n2 + 0.02, sd * (Z.wallHalf + 0.8 + (half - Z.wallHalf - 0.8) / 2), t, top, stepC); }
+    for (const sd of [-1, 1]) { box(0.6, deep(midY + 0.6), Z.end - Z.up + 0.4, sd * (half + 0.3), U((Z.up + Z.end) / 2), midY + 0.6, brick);
+      box(0.76, 0.14, Z.end - Z.up + 0.6, sd * (half + 0.3), U((Z.up + Z.end) / 2), midY + 0.67, cap); }
+    // benches on the middle landing, lamps at the head of the stair
+    for (const s of [-10.5, 10.5]) { const [bx, bz] = at(s, U(Z.st) + 1.0); bench(bx, bz, ang + Math.PI, midY); }
+    for (const sd of [-1, 1]) { const [lx, lz] = at(sd * (Z.stairHalf + 0.3), U(Z.up) - 0.6); lamp(lx, lz, doorY); }
   }
 
   // Jimenez Hall's front (photo): four columns on an arched stone base, its name in the frieze, dormers on the
@@ -294,6 +350,256 @@ export function buildUMD({ data, records, heightAt }) {
       const [p0x, p0z] = at(s, 3.2), [p1x, p1z] = at(s, 8.2), L = Math.hypot(p1x - p0x, p1z - p0z);
       const g = new THREE.BoxGeometry(0.05, 0.05, L); g.rotateX(Math.atan2(drop, L)); push(g.rotateY(ang + Math.PI).translate((p0x + p1x) / 2, y0 - drop / 2 + 0.95 - k * 0.45, (p0z + p1z) / 2), '#141414'); }
     dormers(rec, e.n, { skip: [e.m, W * 0.7] });
+  }
+
+  // ---------------------------------------------------------------- Chincoteague Hall (photo of its north front)
+  // Three storeys of brick under a slate hip roof with dormers (two west of the portico, three east). The portico:
+  // a rusticated stone ground storey with three arches (the middle one the entrance, lanterns between them), four
+  // tall columns with a balcony railing between them, CHINCOTEAGUE HALL in the frieze, a pediment with dentils. A
+  // short upper flight of steps to a landing, then a wide lower flight, both with black railings.
+  function chincoteague(rec) {
+    if (!rec) return;
+    const [cx, cz] = centre(rec), e = facingEdge(rec, [cx, cz - 100], 9); if (!e) return;
+    const W = 12.0, D = 3.0, baseH = 4.0, colTop = rec.eave - 1.75;
+    grandPortico(rec, e, { cols: 4, W, D, baseH, colTop, ped: 3.7, arches: 3, text: 'CHINCOTEAGUE HALL', backCols: true, archR: 0.9, dentils: true, lanterns: true, centreDoor: true });
+    const ux = (e.b[0] - e.a[0]) / e.L, uz = (e.b[1] - e.a[1]) / e.L, ang = Math.atan2(-uz, ux);
+    const at = (s, t) => [e.m[0] + ux * s + e.n[0] * t, e.m[1] + uz * s + e.n[1] * t];
+    const y0 = rec.base, ground = heightAt(...at(0, 13)), drop = Math.max(0.9, y0 - ground);
+    const flight = (s0, w, t0, t1, ya, yb, rails) => {
+      const n = Math.max(3, Math.round((ya - yb) / 0.165));
+      for (let k = 0; k < n; k++) { const [px, pz] = at(s0, t0 + (k + 0.5) * (t1 - t0) / n), top = ya - (k + 1) * (ya - yb) / n, h = top - ground + 1.2;
+        push(new THREE.BoxGeometry(w, h, (t1 - t0) / n + 0.02).rotateY(ang).translate(px, top - h / 2, pz), '#d0c8ba'); }
+      for (const rs of rails) for (let k = 0; k < 2; k++) {
+        const [p0x, p0z] = at(s0 + rs, t0), [p1x, p1z] = at(s0 + rs, t1), L = Math.hypot(p1x - p0x, p1z - p0z);
+        const g = new THREE.BoxGeometry(0.05, 0.05, L); g.rotateX(Math.atan2(ya - yb, L));
+        push(g.rotateY(ang + Math.PI).translate((p0x + p1x) / 2, (ya + yb) / 2 + 0.95 - k * 0.45, (p0z + p1z) / 2), '#141414');
+        for (const f of [0.05, 0.5, 0.95]) { const [bx, bz] = at(s0 + rs, t0 + (t1 - t0) * f); push(new THREE.BoxGeometry(0.04, 1.0, 0.04).translate(bx, ya - (ya - yb) * f + 0.5, bz), '#141414'); }
+      }
+    };
+    const land = y0 - drop * 0.35;
+    flight(0, W * 0.78, D + 0.6, D + 3.0, y0, land, [-W * 0.39, W * 0.39]);                     // upper flight
+    { const [px, pz] = at(0, D + 3.8), h = land - ground + 1.2; push(new THREE.BoxGeometry(W * 1.15, h, 1.6).rotateY(ang).translate(px, land - h / 2, pz), '#d0c8ba'); } // landing
+    flight(-0.8, W * 1.1, D + 4.6, D + 9.0, land, ground, [-W * 0.2, W * 0.2]);                   // lower, wider flight (railings in pairs)
+    dormers(rec, e.n, { skip: [e.m, W * 0.62], spacing: 5.4 });
+    // the white cornice with dentils along the whole front, the chimney at the west end of the roof
+    for (let k = 0; k < Math.round(e.L / 0.34); k++) { const [px, pz] = at(-e.L / 2 + k * 0.34, 0.12); if (Math.abs(-e.L / 2 + k * 0.34) < W / 2 + 0.8) continue;
+      push(new THREE.BoxGeometry(0.13, 0.18, 0.16).rotateY(ang).translate(px, y0 + rec.eave - 0.35, pz), white); }
+    { const [px, pz] = at(-e.L / 2 + 0.3, -e.L * 0 + 0.0); push(new THREE.BoxGeometry(e.L + 0.4, 0.42, 0.5).rotateY(ang).translate(px + ux * (e.L / 2 - 0.3), y0 + rec.eave - 0.05, pz + uz * (e.L / 2 - 0.3)), white); }
+    { const [px, pz] = at(-e.L / 2 + 5.5, -4.5); push(new THREE.BoxGeometry(2.6, 2.2, 1.1).rotateY(ang).translate(px, y0 + rec.eave + 2.2, pz), '#4b4744'); }
+  }
+
+  // ---------------------------------------------------------------- H.J. Patterson Hall (photo of its east front)
+  // A taller central block (three storeys over a stone base, hipped slate roof with a flat top) between lower hipped
+  // wings. Its centre: six two-storey Ionic columns carrying a flat entablature lettered H. J. PATTERSON HALL, a
+  // white round-arched doorway with a broken pediment, broad steps. On the roof: four round-arched dormers, two tall
+  // chimneys, and the cupola (LiDAR: its top 9 m above the ridge) on a balustraded deck. Louvred arched dormers on
+  // the wings. White cornices and a stone water table.
+  function hjp(rec) {
+    if (!rec) return;
+    const y0 = rec.base, xf = -55.3, zc = -10.3, W = 14.6, D = 2.7;   // the east face and the portico's centre (footprint)
+    const P = (x, y, z) => [x, y0 + y, z];
+    const bx = (w, h, d, x, y, z, col) => push(new THREE.BoxGeometry(w, h, d).translate(...P(x, y, z)), col);
+    const ground = heightAt(xf + 9, zc), podium = Math.max(0.9, y0 + 0.9 - ground) + ground - y0;   // podium top relative to base
+    // steps and podium
+    const n = Math.max(4, Math.round((podium - (ground - y0)) / 0.17));
+    for (let k = 0; k < n; k++) { const top = podium - k * (podium - (ground - y0)) / n, x = xf + D + 0.3 + k * 0.36; bx(0.38, top - (ground - y0) + 1, W + 2.4, x, top - (top - (ground - y0) + 1) / 2, zc, '#d6cfc2'); }
+    bx(D + 0.4, podium - (ground - y0) + 1, W + 1.2, xf + D / 2, podium - (podium - (ground - y0) + 1) / 2, zc, '#d6cfc2');
+    // six Ionic columns: shaft, base, a capital with its two scrolls
+    const colH = 8.1, top = podium + colH;
+    for (let k = 0; k < 6; k++) { const z = zc - W / 2 + 0.75 + k * (W - 1.5) / 5, x = xf + D - 0.55;
+      push(new THREE.CylinderGeometry(0.38, 0.45, colH - 0.6, 16).translate(...P(x, podium + 0.3 + (colH - 0.6) / 2, z)), white);
+      bx(1.0, 0.3, 1.0, x, podium + 0.15, z, white);
+      bx(0.95, 0.18, 1.05, x, top - 0.2, z, white);
+      for (const s of [-1, 1]) push(new THREE.CylinderGeometry(0.16, 0.16, 0.95, 10).rotateX(Math.PI / 2).translate(...P(x + 0.3, top - 0.32, z + s * 0.45)).rotateX(0), white);
+    }
+    for (const z of [zc - W / 2 + 0.6, zc + W / 2 - 0.6]) bx(0.7, colH, 0.7, xf + 0.4, podium + colH / 2, z, white);   // pilasters on the wall behind
+    // flat entablature: architrave, frieze with the name, cornice
+    bx(D + 0.3, 0.7, W + 0.6, xf + D / 2, top + 0.35, zc, white);
+    bx(D + 0.3, 0.9, W + 0.6, xf + D / 2, top + 1.15, zc, white);
+    bx(D + 0.9, 0.28, W + 1.2, xf + D / 2 + 0.1, top + 1.74, zc, white);
+    lettering('H. J. PATTERSON HALL', 7.2, 0.5, xf + D + 0.17, y0 + top + 1.12, zc, Math.PI / 2);
+    // the doorway: a white surround with a round arch and a broken pediment, double doors
+    bx(0.3, 4.4, 3.0, xf + 0.15, podium + 2.2, zc, white);
+    bx(0.12, 2.6, 1.7, xf + 0.32, podium + 1.3, zc, '#efeae0');
+    push(new THREE.CylinderGeometry(0.85, 0.85, 0.12, 16, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2).translate(...P(xf + 0.32, podium + 2.6, zc)), '#3a4650');
+    for (const s of [-1, 1]) bx(0.35, 0.3, 1.2, xf + 0.35, podium + 4.15 + 0.15, zc + s * 0.95, white);
+    bx(0.35, 0.55, 0.35, xf + 0.38, podium + 4.55, zc, white);   // the urn between the broken pediment's halves
+    // stone water table and white cornices along the east face; a white band under the central block's top floor
+    bx(0.35, 1.5, 67.2, xf + 0.12, 0.6, -10.0, '#d8cfbf');
+    bx(0.6, 0.45, 30.4, xf + 0.2, 14.0 - 0.1, -12.0, white);
+    bx(0.45, 0.18, 30.2, xf + 0.15, 10.35, -12.0, '#e9e2d4');
+    for (const [z0, z1] of [[-43.6, -27.0], [3.0, 23.6]]) bx(0.55, 0.4, z1 - z0 + 0.2, xf + 0.2, 10.6 - 0.1, (z0 + z1) / 2, white);
+    // cupola, centred over the portico on the central roof's flat deck (LiDAR peak at -64.9, -9.3)
+    const cx = -65.0, cz = -10.0, deck = 14.0 + 4.6;
+    bx(7.2, 0.25, 7.2, cx, deck + 0.12, cz, white);
+    for (const s of [-1, 1]) { bx(7.2, 0.12, 0.14, cx, deck + 1.0, cz + s * 3.5, white); bx(0.14, 0.12, 7.2, cx + s * 3.5, deck + 1.0, cz, white); }
+    for (let k = 0; k <= 14; k++) { const f = -3.5 + k * 0.5; for (const s of [-1, 1]) { bx(0.1, 0.75, 0.1, cx + f, deck + 0.6, cz + s * 3.5, white); bx(0.1, 0.75, 0.1, cx + s * 3.5, deck + 0.6, cz + f, white); } }
+    bx(3.4, 1.5, 3.4, cx, deck + 0.75, cz, white);                                              // square base
+    push(new THREE.CylinderGeometry(1.45, 1.55, 0.3, 8).translate(...P(cx, deck + 1.65, cz)), white);
+    push(new THREE.CylinderGeometry(1.3, 1.3, 2.4, 8).translate(...P(cx, deck + 3.0, cz)), white); // the open belfry stage
+    for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * Math.PI * 2, r = 1.31;
+      push(new THREE.BoxGeometry(0.62, 1.5, 0.06).rotateY(-a + Math.PI / 2).translate(...P(cx + Math.cos(a) * r, deck + 2.85, cz + Math.sin(a) * r)), '#3a3a3a');
+      push(new THREE.CylinderGeometry(0.31, 0.31, 0.06, 10, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(0).rotateY(-a + Math.PI / 2).translate(...P(cx + Math.cos(a) * r, deck + 3.6, cz + Math.sin(a) * r)), '#3a3a3a'); }
+    push(new THREE.CylinderGeometry(1.48, 1.48, 0.35, 8).translate(...P(cx, deck + 4.35, cz)), white);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; push(new THREE.BoxGeometry(0.08, 0.5, 0.08).translate(...P(cx + Math.cos(a) * 1.35, deck + 4.8, cz + Math.sin(a) * 1.35)), white); }
+    push(new THREE.CylinderGeometry(0.85, 0.95, 1.1, 8).translate(...P(cx, deck + 5.25, cz)), white);   // upper lantern stage
+    push(new THREE.SphereGeometry(0.95, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(...P(cx, deck + 5.8, cz)), white);
+    push(new THREE.CylinderGeometry(0.04, 0.09, 2.2, 6).translate(...P(cx, deck + 7.6, cz)), '#2a2a2a');  // finial and weathervane
+    bx(0.04, 0.04, 1.1, cx, deck + 8.2, cz, '#2a2a2a'); bx(0.6, 0.04, 0.04, cx, deck + 8.2, cz, '#2a2a2a');
+    push(new THREE.ConeGeometry(0.09, 0.3, 4).rotateX(Math.PI / 2).translate(...P(cx, deck + 8.55, cz + 0.55)), '#2a2a2a');
+    // round-arched dormers on the central block's east slope, louvred ones on the wings; chimneys at the block's ends
+    const archDormer = (x, y, z, louvre) => {
+      bx(1.6, 1.6, 1.4, x, y + 0.8, z, white);
+      push(new THREE.CylinderGeometry(0.8, 0.8, 1.4, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(...P(x, y + 1.6, z)), white);
+      push(new THREE.CylinderGeometry(0.85, 0.85, 1.6, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(...P(x - 0.2, y + 1.65, z)), '#5a626b');
+      bx(0.06, 1.2, 0.95, x + 0.72, y + 0.95, z, louvre ? '#d9d4ca' : '#3a4650');
+      push(new THREE.CylinderGeometry(0.47, 0.47, 0.06, 12, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateY(Math.PI / 2).translate(...P(x + 0.73, y + 1.55, z)), louvre ? '#d9d4ca' : '#3a4650');
+      if (louvre) for (let k = 0; k < 5; k++) bx(0.08, 0.04, 0.9, x + 0.77, y + 0.55 + k * 0.22, z, '#8f8a82');
+    };
+    for (const dz of [-8.7, -2.9, 2.9, 8.7]) archDormer(-56.6, 14.0 + 0.7, -12.0 + dz, false);
+    for (const z of [8.0, 17.0, -35.5]) archDormer(-56.9, 10.6 + 0.45, z, true);
+    for (const z of [1.9, -25.6]) { bx(1.3, 6.2, 2.6, -58.3, 14.0 + 3.1, z, '#7d3f2f'); bx(1.5, 0.3, 2.8, -58.3, 14.0 + 6.3, z, '#5e3226'); }
+  }
+
+  // ---------------------------------------------------------------- Edward St. John Learning & Teaching Center
+  // Opened 2017, so modelled by hand from the photo and the UMD site plan (8.75 px/m):
+  //   a tall brick block with a slate gable roof (its gable end to the south, white rakes, big multi-pane windows);
+  //   the white marble entrance with four tall piers framing glass, the name across the top;
+  //   a long glass hall with a flat roof east of it; a two-storey brick wing with a slate hip roof along the east;
+  //   a lower brick block to the south with green roof terraces and steel railings;
+  //   and the sunken court (the lower level): a white stone retaining wall with the glass lower-level entrance under
+  //   a white canopy, a planted bank sloping down beside a ramp along the wall, paving, a square of lawn, a stair up
+  //   to the Mall walk at its south end, and the old brick wing standing on a stone wall along its east side.
+  function esj(rec) {
+    if (!rec) return null;
+    const S = heightAt(81, 26), F = S - 4.2, y0 = rec.base;    // street level by the court, the court floor
+    const box = (x0, x1, y0b, y1, z0, z1, col) => push(new THREE.BoxGeometry(x1 - x0, y1 - y0b, z1 - z0).translate((x0 + x1) / 2, (y0b + y1) / 2, (z0 + z1) / 2), col);
+    const brick = '#8f4634', brick2 = '#9a4d38', stone = '#ddd6c8', marble = '#efebe4', glass = '#5f7f8c', glassD = '#3c535c', slate = '#58616b', mull = '#dfe3e3', steel = '#a8acb0';
+    const low = Math.min(F, y0) - 2;
+    // a grid of windows on a wall facing +x/-x/+z/-z: dark glass with white frames
+    const windows = (axis, c, out, a0, a1, rows, cols, w, h, yb, rowH, frame = white) => {
+      for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+        const a = a0 + (k + 0.5) * (a1 - a0) / cols, y = yb + r * rowH;
+        if (axis === 'x') { box(c + out * 0.02, c + out * 0.12, y - 0.08, y + h + 0.08, a - w / 2 - 0.08, a + w / 2 + 0.08, frame); box(c + out * 0.12, c + out * 0.16, y, y + h, a - w / 2, a + w / 2, '#34424a'); box(c + out * 0.15, c + out * 0.19, y + h / 2 - 0.03, y + h / 2 + 0.03, a - w / 2, a + w / 2, frame); }
+        else { box(a - w / 2 - 0.08, a + w / 2 + 0.08, y - 0.08, y + h + 0.08, c + out * 0.02, c + out * 0.12, frame); box(a - w / 2, a + w / 2, y, y + h, c + out * 0.12, c + out * 0.16, '#34424a'); box(a - w / 2, a + w / 2, y + h / 2 - 0.03, y + h / 2 + 0.03, c + out * 0.15, c + out * 0.19, frame); }
+      }
+    };
+    // 1. the gable block: x 21-70, z -45 to -8.5; walls to 13.5 m, ridge north-south 6.5 m higher
+    const gx0 = 21.0, gx1 = 70.0, gz0 = -45.0, gz1 = -8.5, eave = y0 + 13.5, rise = 6.5, gm = (gx0 + gx1) / 2, hw = (gx1 - gx0) / 2;
+    box(gx0, gx1, low, eave, gz0, gz1, brick);
+    for (const sd of [-1, 1]) { const g = new THREE.BoxGeometry(Math.hypot(hw, rise) + 0.6, 0.3, gz1 - gz0 + 0.8); g.rotateZ(-sd * Math.atan2(rise, hw));
+      push(g.translate(gm + sd * hw / 2, eave + rise / 2 + 0.1, (gz0 + gz1) / 2), slate); }
+    for (const z of [gz0, gz1]) {   // brick gable ends with white rakes
+      const tri = new THREE.Shape(); tri.moveTo(-hw, 0); tri.lineTo(hw, 0); tri.lineTo(0, rise); tri.closePath();
+      push(new THREE.ExtrudeGeometry(tri, { depth: 0.4, bevelEnabled: false }).translate(gm, eave, z - 0.2), brick);
+      for (const sd of [-1, 1]) { const g = new THREE.BoxGeometry(Math.hypot(hw, rise) + 0.5, 0.45, 0.5); g.rotateZ(-sd * Math.atan2(rise, hw)); push(g.translate(gm + sd * hw / 2, eave + rise / 2 + 0.25, z + (z === gz1 ? 0.2 : -0.2)), white); }
+    }
+    // the south gable's windows (photo): a tall multi-pane group high in the gable, another lower, a slot at the east edge
+    windows('z', gz1, 1, gm - 7, gm + 7, 1, 4, 1.5, 4.2, y0 + 8.4, 0);
+    windows('z', gz1, 1, gm - 7, gm + 7, 1, 4, 1.5, 3.4, y0 + 3.6, 0);
+    windows('z', gz1, 1, gx1 - 4.5, gx1 - 2.5, 2, 1, 1.0, 3.6, y0 + 3.6, 4.8);
+    windows('x', gx0, -1, gz0 + 3, gz1 - 3, 3, 10, 1.4, 2.4, y0 + 1.4, 4.0);
+    // 2. the glass hall: x 70-92.5, z -48 to -9.6, flat roof at 14.5 m: curtain wall with white mullions
+    const hx0 = 70.0, hx1 = 92.5, hz0 = -48.0, hz1 = -9.6, htop = y0 + 14.5;
+    box(hx0, hx1, low, htop, hz0, hz1 - 0.3, glassD);
+    box(hx0 + 0.3, hx1, F - 0.2, S + 0.6, hz1 - 0.4, hz1, stone);                         // the white stone base storey (court side)
+    box(hx0 + 0.3, hx1, S + 0.6, htop, hz1 - 0.35, hz1 - 0.05, glass);
+    for (let x = hx0 + 1.5; x < hx1; x += 1.5) box(x - 0.06, x + 0.06, S + 0.6, htop, hz1 - 0.05, hz1 + 0.12, mull);
+    for (let y = S + 0.6; y <= htop; y += 3.4) box(hx0 + 0.3, hx1, y - 0.07, y + 0.07, hz1 - 0.05, hz1 + 0.14, mull);
+    box(hx0, hx1 + 0.3, htop - 0.2, htop + 0.6, hz0 - 0.3, hz1 + 0.3, white);               // white coping
+    for (let x = 74; x < 90; x += 5) box(x, x + 3.2, htop + 0.6, htop + 2.2, -30, -24, '#7d8186');  // rooftop plant
+    // 3. the marble entrance (photo): four tall piers framing glass, the name in the band across the top
+    const mx0 = 63.0, mx1 = 77.0, mz = -9.2, mtop = y0 + 17.0;
+    box(mx0, mx1, S, mtop, mz - 3.0, mz - 0.6, glassD);
+    for (const x of [mx0 + 0.6, mx0 + 4.6, mx1 - 4.6, mx1 - 0.6]) box(x - 0.6, x + 0.6, S, mtop - 2.4, mz - 1.4, mz, marble);
+    box(mx0, mx1, mtop - 2.6, mtop, mz - 3.0, mz + 0.1, marble);
+    box(mx0 + 1.2, mx1 - 1.2, S, mtop - 2.6, mz - 0.9, mz - 0.75, glass);
+    for (let y = S + 3.4; y < mtop - 2.6; y += 3.4) box(mx0 + 1.2, mx1 - 1.2, y - 0.06, y + 0.06, mz - 0.75, mz - 0.6, mull);
+    for (const x of [mx0 + 2.6, mx1 - 2.6]) box(x - 0.05, x + 0.05, S, mtop - 2.6, mz - 0.75, mz - 0.6, mull);
+    lettering('EDWARD ST. JOHN', 8.5, 0.95, (mx0 + mx1) / 2, mtop - 1.0, mz + 0.13, 0);
+    lettering('LEARNING AND TEACHING CENTER', 8.5, 0.42, (mx0 + mx1) / 2, mtop - 1.85, mz + 0.13, 0);
+    // 4. the east wing: x 92.5-108.9, z -48.4 to 23, two storeys of brick on a stone base, slate hip roof
+    const ex0 = 92.5, ex1 = 108.9, ez0 = -48.4, ez1 = 23.0, ee = S + 8.2;
+    box(ex0, ex1, low, F + 0.1, ez0, ez1, stone);
+    box(ex0 + 0.0, ex1, F + 0.1, S + 0.9, ez0, ez1, stone);                                  // stone retaining wall up to the wing
+    box(ex0 + 0.0, ex1, S + 0.9, ee, ez0, ez1, brick2);
+    box(ex0 - 0.25, ex1 + 0.25, ee - 0.1, ee + 0.35, ez0 - 0.25, ez1 + 0.25, white);           // white cornice
+    hipRoof(ex0 - 0.3, ex1 + 0.3, ez0 - 0.3, ez1 + 0.3, ee + 0.3, 4.0, slate);
+    windows('x', ex0, -1, ez0 + 2, ez1 - 2, 2, 16, 1.25, 1.9, S + 1.9, 3.4);
+    windows('x', ex1, 1, ez0 + 2, ez1 - 2, 2, 16, 1.25, 1.9, S + 1.9, 3.4);
+    windows('z', ez1, 1, ex0 + 2, ex1 - 2, 2, 3, 1.25, 1.9, S + 1.9, 3.4);
+    // 5. the south block: x 21-79, z -8.5 to 28 (west entrance notch), brick, two storeys, green roof terraces with railings
+    const sx0 = 21.6, sx1 = 79.1, sz0 = -8.5, sz1 = 28.0, stop = S + 7.2;
+    box(28.5, sx1, low, stop, sz0, 0.4, brick); box(sx0, sx1, low, stop, 0.4, sz1, brick);
+    box(sx0 - 0.1, sx1 + 0.1, stop - 0.05, stop + 0.35, sz0 - 0.1, sz1 + 0.1, stone);
+    box(sx0 + 0.6, sx1 - 0.6, stop + 0.3, stop + 0.75, sz0 + 0.6, sz1 - 0.6, '#5f7a3c');       // planted roof
+    for (let k = 0; k < 40; k++) { const x = sx0 + 2 + (k * 7.31 % 1) * 0 + (k % 10) * 5.5, z = sz0 + 3 + Math.floor(k / 10) * 8.5 + (k % 3);
+      push(new THREE.IcosahedronGeometry(0.55 + (k % 4) * 0.12, 0).scale(1, 0.6, 1).translate(x, stop + 0.85, z), k % 3 ? '#7c8f3e' : '#a7a04a'); }
+    for (const [x0b, x1b, z0b, z1b] of [[sx0 + 0.3, sx1 - 0.3, sz1 - 0.3, sz1 - 0.2], [sx1 - 0.3, sx1 - 0.2, sz0 + 0.3, sz1 - 0.3]]) {  // steel railings on the roof edge
+      box(x0b, x1b, stop + 1.35, stop + 1.42, z0b, z1b, steel);
+      const L = Math.max(x1b - x0b, z1b - z0b); for (let k = 0; k <= L / 1.6; k++) { const f = k * 1.6; box(x1b - x0b > 1 ? x0b + f - 0.03 : x0b, x1b - x0b > 1 ? x0b + f + 0.03 : x1b, stop + 0.35, stop + 1.4, z1b - z0b > 1 ? z0b + f - 0.03 : z0b, z1b - z0b > 1 ? z0b + f + 0.03 : z1b, steel); }
+    }
+    windows('z', sz1, 1, sx0 + 2, sx1 - 2, 2, 12, 2.2, 2.4, S + 0.8, 3.4);
+    windows('x', sx0, -1, 2, sz1 - 2, 2, 5, 2.2, 2.4, S + 0.8, 3.4);
+    // the west entrance notch: a white frame and glass doors
+    box(sx0, 28.5, S, S + 4.2, -8.5, -8.0, marble); box(20.9, 21.3, S, S + 4.2, -8.0, 0.4, white);
+    box(28.3, 28.5, S, S + 3.2, -7.6, 0.0, glass);
+    // 6. the sunken court
+    const cx0 = 79.3, cx1 = 92.2, cz0 = -9.4, cz1 = 23.3, bx0 = 70.2, bz1 = -1.3;
+    box(bx0, cx1, F - 0.3, F, cz0, -1.3, '#d9d2c4'); box(cx0, cx1, F - 0.3, F, -1.3, cz1, '#d9d2c4');   // paving
+    box(84.4, 90.0, F, F + 0.06, 9.0, 22.4, '#6d8f43');                                         // the lawn square
+    box(84.25, 84.4, F, F + 0.12, 9.0, 22.4, stone); box(90.0, 90.15, F, F + 0.12, 9.0, 22.4, stone);
+    box(cx1 - 0.05, cx1 + 0.35, F, S + 0.9, cz0, cz1, stone);                                     // east retaining wall (under the wing)
+    box(cx1 - 0.6, cx1 - 0.05, S + 0.5, S + 0.9, cz0 + 2, cz1, '#6f8a45');                         // planter strip on it
+    box(cx0 - 0.4, cx0, F, S + 0.9, -1.3, cz1, stone);                                            // west wall (the south block's base)
+    box(cx0, cx1, F, S + 0.9, cz1, cz1 + 0.4, stone);                                             // south retaining wall
+    box(cx0 - 0.4, cx1, S + 0.9, S + 1.0, cz1, cz1 + 0.4, '#cfc8ba');
+    // the lower-level entrance (photo): glass storefront with two pairs of doors under a white box canopy
+    const ex = 84.5;
+    box(ex - 5.5, ex + 5.5, F, F + 3.6, cz0 + 0.05, cz0 + 0.12, glassD);
+    for (let x = ex - 5.5; x <= ex + 5.5; x += 1.375) box(x - 0.05, x + 0.05, F, F + 3.6, cz0 + 0.1, cz0 + 0.2, mull);
+    for (const dx of [-1.6, 0.6]) { box(ex + dx, ex + dx + 1.0, F, F + 2.4, cz0 + 0.2, cz0 + 0.26, '#f3f3f0'); box(ex + dx + 0.12, ex + dx + 0.88, F + 0.25, F + 2.2, cz0 + 0.24, cz0 + 0.3, glass); }
+    box(ex - 3.6, ex + 3.6, F + 2.7, F + 3.2, cz0, cz0 + 2.4, '#f4f2ee');                         // canopy
+    box(ex - 3.6, ex - 3.45, F + 0.0, F + 2.7, cz0 + 2.2, cz0 + 2.4, glass); box(ex + 3.45, ex + 3.6, F, F + 2.7, cz0 + 2.2, cz0 + 2.4, glass);
+    // the ramp along the wall, down from street level (west) to the court (east), with a steel cable-mesh railing
+    const rz0 = cz0 + 0.1, rz1 = cz0 + 1.8, rx0 = bx0, rx1 = cx0 + 1.5, rl = rx1 - rx0, ra = Math.atan2(S - F, rl);
+    { const g = new THREE.BoxGeometry(Math.hypot(rl, S - F), 0.3, rz1 - rz0); g.rotateZ(-ra); push(g.translate((rx0 + rx1) / 2, (S + F) / 2 - 0.15, (rz0 + rz1) / 2), '#d9d2c4'); }
+    for (const z of [rz1 + 0.05]) { const g = new THREE.BoxGeometry(Math.hypot(rl, S - F), 0.07, 0.07); g.rotateZ(-ra); push(g.translate((rx0 + rx1) / 2, (S + F) / 2 + 1.05, z), steel);
+      const m = new THREE.BoxGeometry(Math.hypot(rl, S - F), 0.95, 0.02); m.rotateZ(-ra); push(m.translate((rx0 + rx1) / 2, (S + F) / 2 + 0.55, z), '#b9bdc0');
+      for (let k = 0; k <= 6; k++) { const x = rx0 + rl * k / 6, y = S - (S - F) * k / 6; box(x - 0.04, x + 0.04, y, y + 1.1, z - 0.04, z + 0.04, steel); } }
+    { const g = new THREE.BoxGeometry(Math.hypot(rl, S - F), 0.06, 0.06); g.rotateZ(-ra); push(g.translate((rx0 + rx1) / 2, (S + F) / 2 + 0.9, rz0 + 0.06), steel); }  // wall handrail
+    // the planted bank: a warped slope from street level along its west and south edges down to the court corner
+    { const q = (x, z) => { const u = (x - bx0) / (cx0 - bx0), v = (bz1 - z) / (bz1 - rz1); return S - (S - F) * u * v; };
+      const geo = new THREE.BufferGeometry(), pts = [], N = 8;
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const xa = bx0 + (cx0 - bx0) * i / N, xb = bx0 + (cx0 - bx0) * (i + 1) / N, za = rz1 + (bz1 - rz1) * j / N, zb = rz1 + (bz1 - rz1) * (j + 1) / N;
+        pts.push(xa, q(xa, za), za, xa, q(xa, zb), zb, xb, q(xb, za), za, xb, q(xb, za), za, xa, q(xa, zb), zb, xb, q(xb, zb), zb);
+      }
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); geo.computeVertexNormals(); push(geo, '#7c9a3c');
+      for (let k = 0; k < 46; k++) { const x = bx0 + 0.6 + (k * 0.618 % 1) * (cx0 - bx0 - 1.2), z = rz1 + 0.5 + (k * 0.377 % 1) * (bz1 - rz1 - 1.0);
+        push(new THREE.IcosahedronGeometry(0.35 + (k % 5) * 0.09, 0).scale(1, 0.7, 1).translate(x, q(x, z) + 0.2, z), ['#9bb546', '#c8c24a', '#7a963a', '#b9a23f'][k % 4]); }
+      out.extraSurfaceFns.push((x, z) => (x > bx0 && x < cx0 && z > rz1 && z < bz1) ? q(x, z) : null);
+      // steel railing along the top (street) edge of the bank
+      box(bx0, cx0, S + 1.05, S + 1.12, bz1 - 0.05, bz1 + 0.05, steel);
+      for (let x = bx0; x <= cx0; x += 1.5) box(x - 0.03, x + 0.03, S, S + 1.1, bz1 - 0.03, bz1 + 0.03, steel);
+      box(bx0, cx0, S - 0.6, S + 0.05, bz1, bz1 + 0.5, stone);
+    }
+    // the stair up to the Mall walk at the south end of the court, with handrails
+    { const n = Math.round((S - F) / 0.165), z0 = 14.8, z1 = cz1;
+      for (let k = 0; k < n; k++) { const top = F + (k + 1) * (S - F) / n, za = z0 + k * (z1 - z0) / n; box(cx0, cx0 + 3.6, F, top, za, za + (z1 - z0) / n + 0.02, '#d6cfc2'); }
+      const g = new THREE.BoxGeometry(0.06, 0.06, Math.hypot(z1 - z0, S - F)); g.rotateX(Math.atan2(S - F, z1 - z0)); push(g.translate(cx0 + 3.75, (S + F) / 2 + 0.95, (z0 + z1) / 2), steel);
+      box(cx0 + 3.6, cx0 + 3.9, F, S + 0.4, z0, z1, stone); }
+    // a small tree on the bank, one by the entrance (site plan)
+    out.trees.push([72.4, -4.5, 0, 0.45, 0.6], [88.6, -6.6, 0, 0.4, 0.55]);
+    // walkable: the court floor, the ramp, the stair
+    out.extraSurfaceFns.push((x, z) => {
+      if (z > rz0 && z < rz1 && x > rx0 && x < rx1) return S - (S - F) * (x - rx0) / rl;
+      if (x > cx0 && x < cx0 + 3.6 && z > 14.8 && z < cz1) return F + (S - F) * (z - 14.8) / (cz1 - 14.8);
+      if ((x > cx0 && x < cx1 && z > cz0 && z < cz1) || (x > bx0 && x < cx0 && z > cz0 && z < rz0)) return F;
+      return null;
+    });
+    out.holes = [[cx0, cz0, cx1, cz1], [bx0, cz0, cx0, bz1]];
+    return true;
   }
 
   // Dormers: small white gabled windows standing on a sloped roof, along the slope that faces direction n (or both
@@ -352,14 +658,20 @@ export function buildUMD({ data, records, heightAt }) {
     const rec = place.mckeldin, fh = (rec.eave - 1.5) / 4;
     grandPortico(rec, T.e, { cols: 6, W: T.W, D: T.D, baseH: fh, colTop: 3 * fh - 0.55, ped: Math.min(5.2, T.W * 0.32), arches: 3, text: 'McKELDIN LIBRARY', oculus: true });
     mckeldinTerrace(T);
-    const [tx, tz] = T.at(0, T.D + 2.2);  // centred on the doors
+    const [tx, tz] = T.at(0, 7.6);  // centred on the doors, in the middle of the brick plaza (site plan)
     out.testudo = testudo(tx, tz, Math.atan2(T.e.n[0], T.e.n[1]) + Math.PI, T.y);
-    const [lx, lz] = T.at(0, T.D + 2.2 + 0.66); lettering('TESTUDO', 1.0, 0.18, lx, T.y + 1.16, lz, Math.atan2(T.e.n[0], T.e.n[1]), '#6e6656');
+    const [lx, lz] = T.at(0, 7.6 + 0.66); lettering('TESTUDO', 1.0, 0.18, lx, T.y + 1.16, lz, Math.atan2(T.e.n[0], T.e.n[1]), '#6e6656');
   } else {
     const m = portico(place.mckeldin, place.mallCenter, { cols: 6 });
     if (m) out.testudo = testudo(m.front[0] + m.edge.n[0] * 10, m.front[1] + m.edge.n[1] * 10, Math.atan2(m.edge.n[0], m.edge.n[1]) + Math.PI);
   }
   if (place.jimenez) { const [jx, jz] = centre(place.jimenez); jimenez(place.jimenez, [jx, plan ? plan.fz : jz + 100]); } // its entrance faces the Mall, square to McKeldin
+  const byName = re => records.filter(r => r.name && re.test(r.name)).sort((a, b) => Math.abs(area(b.rings[0])) - Math.abs(area(a.rings[0])))[0];
+  out.trees = out.trees || []; out.extraSurfaceFns = [];
+  chincoteague(byName(/Chincoteague/i));
+  hjp(byName(/H\.? ?J\.? Patterson/i));
+  esj(byName(/Edward St\.? ?John/i));
+  if (plan) { plan.extraSurfaces = plan.extraSurfaces || []; plan.extraSurfaces.push(...out.extraSurfaceFns); }
   // Per-building features seen in Google Earth (looked at, not copied): porticos on a facade facing a compass
   // direction at a fraction along it (west->east for N/S fronts, north->south for E/W fronts), and dormers.
   for (const spec of SPECS) {
@@ -444,6 +756,7 @@ export function buildUMD({ data, records, heightAt }) {
 
   // lamps along the two straight walks either side of the Mall lawn, on the lawn side, about every 30 m
   if (plan?.walkX) for (const [z, sd] of [[plan.walkN, 1], [plan.walkS, -1]]) for (let x = plan.walkX[0] + 12; x < plan.walkX[1] - 8; x += 30) lamp(x, z + sd * 3.1);
+  for (const g of P) { if (g.attributes.uv) g.deleteAttribute("uv"); if (!g.attributes.normal) g.computeVertexNormals(); }  // hand-made pieces have no uv: merge needs the same attributes
   const mesh = new THREE.Mesh(mergeGeometries(P), solidMaterial());
   // the cascades: a sheet of falling water over each weir, white streaks scrolling down, drawn additively
   if (out.falls.length) {
@@ -487,6 +800,11 @@ export function buildUMD({ data, records, heightAt }) {
   mesh.name = 'umd-landmarks';
   out.mesh = mesh;
   out.benches = benches; out.lamps = lamps;
+  // trees from the McKeldin site plan that the 2014 LiDAR missed or merged: [x, z, kind, scale, height scale, colour, replace]
+  // (kind 1 conifer, 3 dogwood; 'replace' clears LiDAR blobs within 5 m, which were small trees merged together)
+  out.trees.push([-191.9, 88.2, 1, 1.5, 1.5], [-216.9, 153.9, 1, 1.4, 1.5], [-204.0, 154.2, 1, 1.3, 1.4],
+    [-161.0, 149.0, 3, 1.15, 1.1, null, 'replace'], [-150.9, 151.9, 3, 1.2, 1.15, null, 'replace'], [-157.0, 155.9, 3, 1.0, 1.0, null, 'replace'],
+    [-193.2, 94.6, 0, 0.55, 0.7]);
   out.texts = texts;
   out.triangles = mesh.geometry.attributes.position.count / 3;
   return out;

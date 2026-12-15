@@ -71,16 +71,17 @@ async function main() {
 
   bar(0.6, 'Laying the brick paths…'); await tick();
   const ground = paintGround(data, field, renderer);
-  scene.add(buildTerrain(field, ground.texture));
+  const terrainMesh = buildTerrain(field, ground.texture); scene.add(terrainMesh);
   const landmarks = buildLandmarks(buildings.records, heightAt);
   const umd = buildUMD({ data, records: buildings.records, heightAt });
+  if (umd.holes) umd.holes.forEach((h, i) => terrainMesh.children[0].material.uniforms.uHoles.value[i].set(...h));
   scene.add(buildings.group, landmarks.group, umd.mesh);
   if (umd.jetMesh) scene.add(umd.jetMesh);
   if (umd.waterMesh) scene.add(umd.waterMesh);
   for (const t of umd.texts || []) { t.layers.set(1); scene.add(t); }
 
   bar(0.8, 'Turning the leaves orange…'); await tick();
-  const trees = buildTrees(data, heightAt, buildings, ground, mallTrees(data, plan));
+  const trees = buildTrees(data, heightAt, buildings, ground, mallTrees(data, plan), umd.trees || []);
   buildings.treePoints = trees.points;
   const sky = buildSky();
   const leaves = createLeaves(mobile ? 140 : 260);

@@ -61,14 +61,15 @@ export function buildTerrain(field, groundTex) {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...U, uMap: { value: groundTex }, uRect: { value: new THREE.Vector4(x0, z0, W, D) }, uEdge: { value: new THREE.Color(palette.ground) } },
+    uniforms: { ...U, uMap: { value: groundTex }, uRect: { value: new THREE.Vector4(x0, z0, W, D) }, uEdge: { value: new THREE.Color(palette.ground) }, uHoles: { value: [new THREE.Vector4(1e6, 1e6, -1e6, -1e6), new THREE.Vector4(1e6, 1e6, -1e6, -1e6)] } },
     vertexShader: /* glsl */`
       varying vec3 vWorld, vN;
       void main() { vWorld = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
-      uniform sampler2D uMap; uniform vec4 uRect; uniform vec3 uEdge;
+      uniform sampler2D uMap; uniform vec4 uRect; uniform vec3 uEdge; uniform vec4 uHoles[2];   // holes: sunken courts modelled as geometry (x0, z0, x1, z1)
       varying vec3 vWorld, vN;
       void main() {
+        for (int i = 0; i < 2; i++) if (vWorld.x > uHoles[i].x && vWorld.x < uHoles[i].z && vWorld.z > uHoles[i].y && vWorld.z < uHoles[i].w) discard;
         vec2 uv = (vWorld.xz - uRect.xy) / uRect.zw;
         bool off = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
         vec3 albedo = off ? uEdge : texture2D(uMap, vec2(uv.x, 1.0 - uv.y)).rgb;

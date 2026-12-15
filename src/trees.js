@@ -40,10 +40,15 @@ function prototypes() {
   const broad = mergeGeometries([stem(3.2), blob(2.5, 0, 4.4, 0), blob(1.7, 1.3, 3.6, 0.6), blob(1.6, -1.1, 3.8, -0.7), blob(1.5, 0.2, 5.6, 0.9), blob(1.4, -0.6, 4.2, 1.3)]);
   const cone = (r, h, y) => part(new THREE.ConeGeometry(r, h, 7).translate(0, y, 0), white, 1);
   const conifer = mergeGeometries([stem(2), cone(2.2, 3.6, 3.2), cone(1.7, 3.0, 5.0), cone(1.1, 2.4, 6.7)]);
-  return [broad, conifer];
+  // an evergreen ball (holly / clipped yew in a planting square) and a dogwood (low, wide, layered; deep red in fall)
+  const evergreen = new THREE.Color('#3b5631');
+  const ball = mergeGeometries([stem(1.0), part(new THREE.IcosahedronGeometry(1.25, 1).scale(1, 1.15, 1).translate(0, 2.2, 0), evergreen, 0), part(new THREE.IcosahedronGeometry(0.9, 1).translate(0.3, 3.2, -0.1), evergreen, 0)]);
+  const layer = (r, y) => part(new THREE.IcosahedronGeometry(r, 0).scale(1, 0.42, 1).translate(0, y, 0), white, 1);
+  const dogwood = mergeGeometries([stem(1.6), layer(2.3, 2.0), layer(1.9, 2.8), layer(1.2, 3.5), part(new THREE.IcosahedronGeometry(0.9, 0).scale(1, 0.5, 1).translate(1.2, 2.4, 0.8), white, 1)]);
+  return [broad, conifer, ball, dogwood];
 }
 
-export function buildTrees(data, heightAt, buildings, ground, extra = []) {
+export function buildTrees(data, heightAt, buildings, ground, extra = [], fixed = []) {
   const r = rng(42), pts = [], real = data.trees2 || null;
   const inBuilding = (x, z) => buildings.grid.at(x, z).some(b => inside(b.rings, x, z));
   const free = (x, z) => !ground.blocked(x, z) && ![[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].some(([a, b]) => inBuilding(x + a, z + b));
@@ -98,25 +103,28 @@ export function buildTrees(data, heightAt, buildings, ground, extra = []) {
   }
 
   }
+  const clear = fixed.filter(p => p[6] === 'replace');
+  if (clear.length) for (let i = pts.length - 1; i >= 0; i--) if (clear.some(c => Math.hypot(pts[i][0] - c[0], pts[i][1] - c[1]) < 5)) pts.splice(i, 1);
+  for (const p of fixed) pts.push(p);   // trees placed by hand from site plans: [x, z, kind, scale, height scale, colour]
   // one InstancedMesh per prototype per cell
   const protos = prototypes(), material = solidMaterial(), cells = new Map();
   for (const p of pts) {
     const k = `${Math.floor(p[0] / CELL)},${Math.floor(p[1] / CELL)}`;
-    if (!cells.has(k)) cells.set(k, [[], []]);
+    if (!cells.has(k)) cells.set(k, [[], [], [], []]);
     cells.get(k)[p[2]].push(p);
   }
   const group = new THREE.Group(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
-  const crowns = palette.crowns.map(c => new THREE.Color(c)), conifer = new THREE.Color(palette.conifer);
+  const crowns = palette.crowns.map(c => new THREE.Color(c)), conifer = new THREE.Color(palette.conifer), white1 = new THREE.Color(1, 1, 1), reds = ['#9e2b25', '#b5392c', '#8a2a2a'].map(c => new THREE.Color(c));
   let triangles = 0;
   for (const lists of cells.values()) lists.forEach((list, kind) => {
     if (!list.length) return;
     const mesh = new THREE.InstancedMesh(protos[kind], material, list.length);
-    list.forEach(([x, z, , big, tall], i) => {
+    list.forEach(([x, z, , big, tall, hex], i) => {
       const s = big || 0.75 + r() * 0.55, sy = tall || s * (0.9 + r() * 0.25);
       q.setFromAxisAngle(up, r() * Math.PI * 2);
       m4.compose(new THREE.Vector3(x, heightAt(x, z) - 0.15, z), q, new THREE.Vector3(s, sy, s));
       mesh.setMatrixAt(i, m4);
-      col.copy(kind ? conifer : crowns[Math.floor(r() * crowns.length)]).offsetHSL((r() - 0.5) * 0.03, (r() - 0.5) * 0.1, (r() - 0.5) * 0.08);
+      col.copy(hex ? new THREE.Color(hex) : kind === 1 ? conifer : kind === 2 ? white1 : kind === 3 ? reds[Math.floor(r() * reds.length)] : crowns[Math.floor(r() * crowns.length)]).offsetHSL((r() - 0.5) * 0.03, (r() - 0.5) * 0.1, (r() - 0.5) * 0.08);
       mesh.setColorAt(i, col);
     });
     mesh.computeBoundingSphere();
