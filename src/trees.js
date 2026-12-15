@@ -12,7 +12,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, solidMaterial } from './look.js';
 import { toPts, inside, rng } from './geom.js';
 
-const CELL = 250, FAR = 1100;
+const MOBILE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+const CELL = 120, FAR = 1100;   // smaller cells so shrubs can drop out by distance
 
 // color = per-vertex shade; aTint = how much the per-tree colour applies (crown 1, trunk 0)
 function part(geo, color, tint, smoothFrom = null) {
@@ -42,11 +43,18 @@ function prototypes() {
   const conifer = mergeGeometries([stem(2), cone(2.2, 3.6, 3.2), cone(1.7, 3.0, 5.0), cone(1.1, 2.4, 6.7)]);
   // an evergreen ball (holly / clipped yew in a planting square) and a dogwood (low, wide, layered; deep red in fall)
   const evergreen = new THREE.Color('#3b5631');
-  const ball = mergeGeometries([stem(1.0), part(new THREE.IcosahedronGeometry(1.25, 1).scale(1, 1.15, 1).translate(0, 2.2, 0), evergreen, 0), part(new THREE.IcosahedronGeometry(0.9, 1).translate(0.3, 3.2, -0.1), evergreen, 0)]);
+  const ball = mergeGeometries([stem(1.0), part(new THREE.IcosahedronGeometry(1.25, 0).scale(1, 1.15, 1).translate(0, 2.2, 0), evergreen, 0), part(new THREE.IcosahedronGeometry(0.9, 0).translate(0.3, 3.2, -0.1), evergreen, 0)]);
   const layer = (r, y) => part(new THREE.IcosahedronGeometry(r, 0).scale(1, 0.42, 1).translate(0, y, 0), white, 1);
   const dogwood = mergeGeometries([stem(1.6), layer(2.3, 2.0), layer(1.9, 2.8), layer(1.2, 3.5), part(new THREE.IcosahedronGeometry(0.9, 0).scale(1, 0.5, 1).translate(1.2, 2.4, 0.8), white, 1)]);
-  return [broad, conifer, ball, dogwood];
+  // shrubs: a low mound of foliage; deciduous ones take fall colour, evergreen ones stay dark green
+  const bush = mergeGeometries([part(new THREE.IcosahedronGeometry(0.55, 0).scale(1, 0.75, 1).translate(0, 0.42, 0), white, 1), part(new THREE.IcosahedronGeometry(0.4, 0).translate(0.28, 0.62, 0.1), white, 1)]);
+  const bushE = mergeGeometries([part(new THREE.IcosahedronGeometry(0.55, 0).scale(1, 0.8, 1).translate(0, 0.44, 0), evergreen, 0), part(new THREE.IcosahedronGeometry(0.38, 0).translate(-0.22, 0.66, 0.12), evergreen, 0)]);
+  return [broad, conifer, ball, dogwood, bush, bushE];
 }
+// fall colours by genus group (umdgis_bake.py FALL): 0 mixed, 1 maple, 2 sweetgum/dogwood, 3 oak, 4 planetree,
+// 5 yellow (birch, tulip tree, elm, linden), 6 bright yellow (ginkgo, honeylocust, redbud), 7 copper (beech, zelkova)
+const FALLS = [null, ['#c8452c', '#d9682a', '#b8322a', '#e08a2e', '#cf5a2a'], ['#8e2a2e', '#a8323a', '#7a2a3a', '#b5392c'], ['#9a5a2a', '#a8692e', '#7f4a26', '#b07a3a', '#6f7438'],
+  ['#b8953e', '#a8873a', '#c2a24a', '#8f8a3a'], ['#d9b23a', '#e0c04a', '#c9a032', '#d0a838'], ['#e8c83a', '#f0d24a', '#e2bc30'], ['#c2762e', '#b0652a', '#c98a3a']].map(a => a && a.map(c => new THREE.Color(c)));
 
 export function buildTrees(data, heightAt, buildings, ground, extra = [], fixed = []) {
   const r = rng(42), pts = [], real = data.trees2 || null;
@@ -68,8 +76,23 @@ export function buildTrees(data, heightAt, buildings, ground, extra = [], fixed 
     }
   };
   // Real trees measured by the 2014 LiDAR (x, z, height, crown radius): use them instead of any rule-based scatter.
+  // the campus plant inventory: exact trees and shrubs with species, height and crown; LiDAR only fills in elsewhere
+  const inv = data.treesUMD, near = new Map(), nk = (x, z) => `${Math.floor(x / 8)},${Math.floor(z / 8)}`;
+  if (inv) for (let i = 0; i < inv.length; i += 6) {
+    const [x, z, cat, h, cr, fall] = inv.slice(i, i + 6);
+    if (inBuilding(x, z)) continue;
+    const S = [[cr / 3.0, h / 6.8], [cr / 2.0, h / 7.5], [cr / 1.3, h / 3.6], [cr / 2.3, h / 3.9], [cr / 0.55, h / 0.85], [cr / 0.55, h / 0.85]][cat];
+    const pal = FALLS[fall];
+    if (MOBILE && cat >= 4) continue;                                   // phones: trees only, no shrubs
+    const sx = Math.max(0.3, Math.min(5.5, S[0])), sy = Math.max(0.3, Math.min(5.5, Math.max(S[1], sx * 0.62)));   // never a flat disc
+    pts.push([x, z, cat, sx, sy, pal ? pal[Math.floor(r() * pal.length)] : null]);
+    if (cat < 4) { const k2 = nk(x, z); if (!near.has(k2)) near.set(k2, []); near.get(k2).push([x, z, cr]); }
+  }
+  const nearInv = (x, z, rad) => { for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const [a, b, c] of near.get(`${Math.floor(x / 8) + dx},${Math.floor(z / 8) + dz}`) || []) if (Math.hypot(a - x, b - z) < Math.max(rad, c, 4)) return true; return false; };
   if (real) {
     for (let i = 0; i < real.length; i += 4) {
+      if (inv && nearInv(real[i], real[i + 1], real[i + 3] * 0.8)) continue;   // the inventory already has this tree
+      if (MOBILE && inv && i % 8 === 4) continue;                              // phones: thin the woods a little
       let [x, z, h, cr] = [real[i], real[i + 1], real[i + 2], real[i + 3]];
       if (inBuilding(x, z) || ground.hardBlocked(x, z)) continue;
       // a canopy peak over a walk: the trunk stands beside it (the LiDAR sees the crown, not the trunk)
@@ -110,7 +133,7 @@ export function buildTrees(data, heightAt, buildings, ground, extra = [], fixed 
   const protos = prototypes(), material = solidMaterial(), cells = new Map();
   for (const p of pts) {
     const k = `${Math.floor(p[0] / CELL)},${Math.floor(p[1] / CELL)}`;
-    if (!cells.has(k)) cells.set(k, [[], [], [], []]);
+    if (!cells.has(k)) cells.set(k, [[], [], [], [], [], []]);
     cells.get(k)[p[2]].push(p);
   }
   const group = new THREE.Group(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
@@ -119,18 +142,19 @@ export function buildTrees(data, heightAt, buildings, ground, extra = [], fixed 
   for (const lists of cells.values()) lists.forEach((list, kind) => {
     if (!list.length) return;
     const mesh = new THREE.InstancedMesh(protos[kind], material, list.length);
+    mesh.userData.far = kind >= 4 ? 280 : kind === 3 || kind === 2 ? 650 : FAR;   // shrubs only near you
     list.forEach(([x, z, , big, tall, hex], i) => {
       const s = big || 0.75 + r() * 0.55, sy = tall || s * (0.9 + r() * 0.25);
       q.setFromAxisAngle(up, r() * Math.PI * 2);
       m4.compose(new THREE.Vector3(x, heightAt(x, z) - 0.15, z), q, new THREE.Vector3(s, sy, s));
       mesh.setMatrixAt(i, m4);
-      col.copy(hex ? new THREE.Color(hex) : kind === 1 ? conifer : kind === 2 ? white1 : kind === 3 ? reds[Math.floor(r() * reds.length)] : crowns[Math.floor(r() * crowns.length)]).offsetHSL((r() - 0.5) * 0.03, (r() - 0.5) * 0.1, (r() - 0.5) * 0.08);
+      col.copy(hex ? (hex.isColor ? hex : new THREE.Color(hex)) : kind === 1 ? conifer : kind === 2 || kind === 5 ? white1 : kind === 3 ? reds[Math.floor(r() * reds.length)] : crowns[Math.floor(r() * crowns.length)]).offsetHSL((r() - 0.5) * 0.03, (r() - 0.5) * 0.1, (r() - 0.5) * 0.08);
       mesh.setColorAt(i, col);
     });
     mesh.computeBoundingSphere();
     triangles += list.length * protos[kind].attributes.position.count / 3;
     group.add(mesh);
   });
-  const update = cam => { for (const m of group.children) m.visible = m.boundingSphere.center.distanceTo(cam) - m.boundingSphere.radius < FAR; };
+  const update = cam => { for (const m of group.children) m.visible = m.boundingSphere.center.distanceTo(cam) - m.boundingSphere.radius < (m.userData.far || FAR); };
   return { group, update, points: pts, stats: { trees: pts.length, drawCalls: group.children.length, triangles } };
 }

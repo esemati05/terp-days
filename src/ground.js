@@ -8,20 +8,31 @@ import * as THREE from 'three';
 import { palette } from './look.js';
 import { toPts, rng } from './geom.js';
 
-const AREA_ORDER = ['grass', 'park', 'wood', 'pitch', 'paving', 'water', 'concrete', 'brick', 'plaza'];
-const NO_TREES = new Set(['pitch', 'paving', 'water', 'concrete', 'brick', 'plaza']);
+const AREA_ORDER = ['grass', 'park', 'wood', 'pitch', 'court', 'paving', 'water', 'gravel', 'asphalt', 'concrete', 'stone', 'stairs', 'brick', 'plaza', 'crosswalk'];
+const NO_TREES = new Set(['pitch', 'court', 'paving', 'water', 'gravel', 'asphalt', 'concrete', 'stone', 'stairs', 'brick', 'plaza', 'crosswalk']);
+const EXTRA = { asphalt: '#6b6866', stone: '#c4bcae', stairs: '#c9bfae', gravel: '#bfae92', court: '#8a6a52', crosswalk: '#e8e2d6' };
 
+const bb = f => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < f.length; i += 2) { x0 = Math.min(x0, f[i]); x1 = Math.max(x1, f[i]); z0 = Math.min(z0, f[i + 1]); z1 = Math.max(z1, f[i + 1]); } return [x0, z0, x1, z1]; };
 function paint(ctx, data, field, s, mask, paths = true) {
   const { x0, z0 } = field, X = x => (x - x0) * s, Z = z => (z - z0) * s;
   const ring = r => { ctx.moveTo(X(r[0][0]), Z(r[0][1])); for (const p of r) ctx.lineTo(X(p[0]), Z(p[1])); ctx.closePath(); };
   for (const k of AREA_ORDER) {
     if (mask && !NO_TREES.has(k)) continue;
-    ctx.fillStyle = mask ? '#fff' : palette[k];
+    ctx.fillStyle = mask ? '#fff' : palette[k] || EXTRA[k];
     for (const a of data.areas) if (a.k === k) {
       ctx.beginPath(); a.rings.map(toPts).forEach(ring); ctx.fill('evenodd');
       if (!mask && a.rings_pattern) { // radial brick: concentric courses round the sundial
         const [cx, cz] = a.rings_pattern; ctx.save(); ctx.clip('evenodd'); ctx.strokeStyle = k === 'plaza' ? 'rgba(150,80,60,0.35)' : 'rgba(70,30,20,0.28)'; ctx.lineWidth = Math.max(0.6, (k === 'plaza' ? 0.25 : 0.07) * s);
         for (let r = 0.5; r < 24; r += k === 'plaza' ? 3.5 : 0.45) { ctx.beginPath(); ctx.arc(X(cx), Z(cz), r * s, 0, 6.283); ctx.stroke(); }
+        ctx.restore();
+      } else if (!mask && k === 'stairs') { // treads: fine lines across
+        ctx.save(); ctx.clip('evenodd'); ctx.strokeStyle = 'rgba(60,50,40,0.25)'; ctx.lineWidth = Math.max(0.5, 0.04 * s);
+        for (let y = 0; y < ctx.canvas.height; y += Math.max(1, 0.32 * s)) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(ctx.canvas.width, y); ctx.stroke(); }
+        ctx.restore();
+      } else if (!mask && k === 'concrete' && a.umd) { // sidewalk joints, about every 1.5 m
+        ctx.save(); ctx.clip('evenodd'); ctx.strokeStyle = 'rgba(80,70,60,0.12)'; ctx.lineWidth = Math.max(0.5, 0.03 * s); const [bx0, bz0, bx1, bz1] = bb(a.rings[0]);
+        for (let x = bx0; x < bx1; x += 1.5) { ctx.beginPath(); ctx.moveTo(X(x), Z(bz0)); ctx.lineTo(X(x), Z(bz1)); ctx.stroke(); }
+        for (let z = bz0; z < bz1; z += 1.5) { ctx.beginPath(); ctx.moveTo(X(bx0), Z(z)); ctx.lineTo(X(bx1), Z(z)); ctx.stroke(); }
         ctx.restore();
       } else if (!mask && k === 'brick') { // brick courses
         ctx.save(); ctx.clip('evenodd'); ctx.strokeStyle = 'rgba(70,30,20,0.18)'; ctx.lineWidth = Math.max(0.5, 0.05 * s);
@@ -34,7 +45,7 @@ function paint(ctx, data, field, s, mask, paths = true) {
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const k of ['road', 'path', 'steps']) {
     ctx.strokeStyle = mask ? '#fff' : palette[k];
-    for (const p of data.paths) if (p.k === k) {
+    for (const p of data.paths) if (p.k === k && !p.hide) {
       const pts = toPts(p.p);
       ctx.lineWidth = (p.w + (mask ? 2 : 0)) * s;
       ctx.beginPath(); ctx.moveTo(X(pts[0][0]), Z(pts[0][1]));

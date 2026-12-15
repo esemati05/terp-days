@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { makeHeightField, buildTerrain } from './terrain.js';
 import { paintGround } from './ground.js';
+import { applyUMDGIS } from './umdgis.js';
 import { buildBuildings } from './buildings.js';
 import { buildTrees } from './trees.js';
 import { buildSky } from './sky.js';
@@ -48,7 +49,7 @@ async function main() {
   bar(0.02, 'Raking the leaves…');
   const data = await load(name);
   const credits = data.credits || [];
-  $('credit').textContent = [...(credits.some(c => c.includes('OpenStreetMap')) ? [] : ['© OpenStreetMap contributors']), ...credits].join(' · ');
+  $('credit').textContent = [...(credits.some(c => c.includes('OpenStreetMap')) ? [] : ['© OpenStreetMap contributors']), ...credits, 'Campus paving, buildings, trees: UMD Facilities Management'].join(' · ');
   const slow = setTimeout(() => bar(0.6, 'Still building: a big campus takes a moment'), 12000);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: qs.has('debug') });
@@ -63,6 +64,10 @@ async function main() {
   const field = makeHeightField(data.terrain), { heightAt } = field;
   const plan = planMall(data, heightAt);
   data.mallPlan = plan;
+  // UMD Facilities Management's campus GIS: exact paving, building outlines and the tree inventory (where it maps)
+  const gis = name === 'umd' ? await fetch('data/umdgis.json').then(r => r.ok ? r.json() : null).catch(() => null) : null;
+  const G = applyUMDGIS(data, gis);
+  if (G) { data.treesUMD = G.trees; const t = []; for (let i = 0; i < G.trees.length; i += 6) if (G.trees[i + 2] < 4) t.push(G.trees[i], G.trees[i + 1]); data.trees = t; window.__gis = G; }
   const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)));
   planTerrace(plan, buildings.records.find(r => r.id === plan?.mckId), heightAt);
   straightenMallWalks(data, plan);
