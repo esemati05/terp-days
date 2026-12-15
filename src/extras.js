@@ -53,6 +53,8 @@ const ACH = [
   { id: 'miles', icon: '🛴', name: 'Lime Legend', text: 'Ride 5 km on Limes', test: s => s.ride >= 5000 },
   { id: 'scholar', icon: '📕', name: 'Actually Read It', text: 'Read 15 textbook pages', test: s => s.read >= 15 },
   { id: 'dailies', icon: '🗓️', name: 'Regular', text: 'Finish all three challenges in a day', test: (s, S) => (S.dailySweeps || 0) >= 1 },
+  { id: 'flight', icon: '🕊️', name: 'Terp Takes Flight', text: 'Fly with the Terrapin wings', test: (s, S) => !!S.flew },
+  { id: 'flyer', icon: '🛫', name: 'Frequent Flyer', text: 'Fly for 3 minutes in all', test: (s, S) => (S.flyTime || 0) >= 180 },
   { id: 'hoarder', icon: '🎒', name: 'Lost and Found', text: 'Find 10 things on campus', test: s => s.collect >= 10 },
 ];
 // the tour guide's lines at each stop
@@ -109,6 +111,7 @@ export function createExtras({ scene, camera, canvas, renderNow, player, game, n
   const benches = umd.benches || [];
   game.extra.push(p => {
     if (player.state.sit) return { d: 0, kind: 'stand', label: 'Stand up', run: () => player.stand() };
+    if (player.flying) return null;
     let best = null, bd = 1.7;
     for (const b of benches) { const d = Math.hypot(p.x - b.x, p.z - b.z); if (d < bd) { bd = d; best = b; } }
     return best && { d: bd, kind: 'bench', label: 'Sit on the bench', run: () => sit(best) };
@@ -271,8 +274,14 @@ export function createExtras({ scene, camera, canvas, renderNow, player, game, n
     catch { game.toast(`🔗 ${link}`); }
   };
 
+  // the Terrapin wings (G or the 🪽 button)
+  const wings = () => { if (document.querySelector('.modal.open') || photo) return; if (player.state.sit) player.stand(); const was = player.flying;
+    if (player.setWings() && !was && !S.flew) { S.flew = true; game.save(); setTimeout(() => game.gain(20, 'First flight'), 1600); }
+    if (!was) game.toast('🕊️ Wings on! Look to steer · Space climbs · Q dives · Shift soars · G to land'); };
+  $('btn-wings').onclick = wings;
   addEventListener('keydown', e => {
     if (e.repeat) return;
+    if (e.code === 'KeyG' && !document.querySelector('.modal.open')) wings();
     if (e.code === 'KeyP' && !document.querySelector('.modal.open')) enterPhoto();
     if (e.code === 'KeyC' && !photo) openWardrobe();
     if (e.code === 'Escape' && photo) leavePhoto();
@@ -286,6 +295,7 @@ export function createExtras({ scene, camera, canvas, renderNow, player, game, n
     const n = day.clock.night; halo.material.opacity = n; pool.material.opacity = n * 0.55; halo.visible = pool.visible = n > 0.02;
     if (photo) { const p = player.pos; photo.at.lerp(new THREE.Vector3(p.x, p.y + 1.2, p.z), 0.2); }
     // sitting: a little XP for watching campus go by
+    if (player.flying) S.flyTime = (S.flyTime || 0) + dt;
     if (player.state.sit) { sitAt += dt; S.sitTime = (S.sitTime || 0) + dt; if (sitAt > 20 * (sitPaid + 1) && sitPaid < 3) { sitPaid++; game.gain(3, 'Watching campus go by'); } }
     // the frisbee: step into its path to catch it
     if (!game.riding?.() && !player.state.sit && npcs.tryCatch(player.pos)) {

@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, solidMaterial, paint } from './look.js';
 import { inside, closest } from './geom.js';
 
+const FLY = 12, SOAR = 34, CEIL = 260;   // flying: cruise, boost, ceiling above the ground
 const R = 0.35, WALK = 4.2, SPRINT = 8, SCOOT = 11.5, TURBO = 21, STRIDE = 1.5, DIST = 4.6, EYE = 1.55;
 
 export const input = { x: 0, y: 0, sprint: false, jump: false, lookX: 0, lookY: 0, frozen: false, keys: new Set() };
@@ -64,7 +65,7 @@ export { scooterMesh };
 
 export function createPlayer({ camera, dom, heightAt, buildings }) {
   const pos = new THREE.Vector3(0, heightAt(0, 0), 0);
-  const st = { yaw: 0, camYaw: 0, camPitch: -0.18, vy: 0, ground: true, phase: 0, camDist: DIST, sprint: false, riding: false, speed: 0, rub: 0 };
+  const st = { gear: 0, gearDir: 0, flying: false, soar: false, yaw: 0, camYaw: 0, camPitch: -0.18, vy: 0, ground: true, phase: 0, camDist: DIST, sprint: false, riding: false, speed: 0, rub: 0 };
   const keys = input.keys;
 
   const mat = solidMaterial();
@@ -93,8 +94,48 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
   const flames = new THREE.Group();
   for (const [x, s2] of [[-0.07, 1.35], [0.07, 1.1], [0, 0.8]]) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.11 * s2, 0.9 * s2, 8, 1, true).rotateX(Math.PI / 2).translate(x, 0.16, 0.48 + 0.45 * s2), flameMat); f.layers.set(1); flames.add(f); }
   flames.visible = false; scooter.add(flames);
+
   const figure = new THREE.Group(); figure.add(body, ...legs, ...arms);
   const rig = new THREE.Group(); rig.add(figure, scooter);
+  // ---- the Terrapin wings: a turtle shell worn on the back with two feathered wings and a pair of thrusters
+  const wingGear = new THREE.Group(), shellG = new THREE.Group(); wingGear.position.set(0, 1.22, 0.22); figure.add(wingGear); wingGear.add(shellG);
+  shellG.add(new THREE.Mesh(paint(new THREE.SphereGeometry(0.36, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1.15).rotateX(-Math.PI / 2), '#4f6b3a'), mat));
+  for (const [x, y] of [[0, 0], [-0.17, 0.15], [0.17, 0.15], [-0.17, -0.15], [0.17, -0.15], [0, 0.29], [0, -0.29]])
+    shellG.add(new THREE.Mesh(paint(new THREE.CylinderGeometry(0.085, 0.085, 0.035, 6).rotateX(Math.PI / 2).translate(x, y, 0.2), '#7c9a55'), mat));
+  shellG.add(new THREE.Mesh(paint(new THREE.TorusGeometry(0.4, 0.035, 6, 24).scale(1, 1.15, 1), '#e8b931'), mat));   // gold rim
+  const wings = [-1, 1].map(sd => {
+    const pivot = new THREE.Group(); pivot.position.set(sd * 0.2, 0.18, 0.08); wingGear.add(pivot);
+    const feathers = new THREE.Group(); pivot.add(feathers);
+    // a fan of feathers, long white primaries tipped with gold, shorter coverts over the top
+    for (let k = 0; k < 6; k++) {
+      const len = 0.62 + k * 0.17, a = -0.15 + k * 0.17, col = k > 3 ? '#fff6dc' : '#ffffff';
+      const f = new THREE.Mesh(paint(new THREE.BoxGeometry(len, 0.05, 0.17).translate(len / 2, 0, 0), col), mat); f.rotation.z = sd > 0 ? a : Math.PI - a; feathers.add(f);
+      const tip = new THREE.Mesh(paint(new THREE.BoxGeometry(0.18, 0.055, 0.17).translate(len - 0.06, 0, 0), '#e8b931'), mat); tip.rotation.z = f.rotation.z; feathers.add(tip);
+    }
+    for (let k = 0; k < 4; k++) { const len = 0.42 + k * 0.08, a = 0.05 + k * 0.2;
+      const f = new THREE.Mesh(paint(new THREE.BoxGeometry(len, 0.07, 0.2).translate(len / 2, 0.03, -0.03), '#f2ead6'), mat); f.rotation.z = sd > 0 ? a : Math.PI - a; feathers.add(f); }
+    return pivot;
+  });
+  const thrust = new THREE.Group(); wingGear.add(thrust);
+  for (const x of [-0.13, 0.13]) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.85, 8, 1, true).translate(0, -0.42, 0).rotateX(-0.35), flameMat); f.position.set(x, -0.28, 0.12); f.layers.set(1); thrust.add(f); }
+  thrust.visible = false; wingGear.visible = false;
+  // the equip effect: a gold ring that sweeps up round you, and a burst of sparkles
+  const fxRing = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.05, 6, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd760', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  fxRing.layers.set(1); fxRing.visible = false; rig.add(fxRing);
+  const sparkGeo = new THREE.BufferGeometry(), SPK = 60, sparkV = [];
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPK * 3), 3));
+  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: '#ffe28a', size: 0.09, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  sparks.layers.set(1); sparks.visible = false; sparks.frustumCulled = false; rig.add(sparks);
+  const burst = () => { sparkV.length = 0; for (let i = 0; i < SPK; i++) { const a = Math.random() * 6.283, u = Math.random(); sparkV.push([Math.cos(a) * 0.3, 0.4 + u * 1.4, Math.sin(a) * 0.3, Math.cos(a) * (1.5 + u * 2), 1 + Math.random() * 3, Math.sin(a) * (1.5 + u * 2)]); } };
+  const vel = new THREE.Vector3(), fwd3 = new THREE.Vector3();
+  // st.gear: 0 off .. 1 fully on; st.gearDir: +1 equipping, -1 taking off
+  function setWings(on) {
+    if (st.riding || st.sit) return false;
+    if (on === undefined) on = !(st.gearDir > 0 || st.flying);
+    if (on && !st.flying && !(st.gearDir > 0)) { st.gearDir = 1; st.gear = 0; wingGear.visible = true; burst(); vel.set(0, 0, 0); }
+    else if (!on && (st.flying || st.gearDir > 0)) { st.gearDir = -1; burst(); }
+    return true;
+  }
 
   // ---- keyboard + mouse
   addEventListener('keydown', e => {
@@ -154,11 +195,32 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     const boost = input.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight');
     st.sprint = !st.riding && boost;
     st.turbo = st.riding && boost && !input.frozen;
-    if (input.jump && st.ground && !input.frozen && !st.sit) { st.vy = st.riding ? 4 : 5; st.ground = false; }
-    input.jump = false;
+    if (input.jump && st.ground && !input.frozen && !st.sit && !st.flying) { st.vy = st.riding ? 4 : 5; st.ground = false; }
+    const jumped = input.jump; input.jump = false;
     const x0 = pos.x, z0 = pos.z;
     const mag = Math.min(1, move.length());
-    if (st.riding) { // the scooter keeps momentum and steers smoothly
+    // equipping / taking off the wings
+    if (st.gearDir) {
+      st.gear = Math.min(1, Math.max(0, (st.gear || 0) + st.gearDir * dt / (st.gearDir > 0 ? 1.5 : 0.8)));
+      if (st.gearDir > 0 && st.gear >= 0.82 && !st.flying) { st.flying = true; vel.set(0, 7, 0); st.ground = false; }   // the hop into the air
+      if (st.gearDir > 0 && st.gear >= 1) st.gearDir = 0;
+      if (st.gearDir < 0) { st.flying = false; if (st.gear <= 0) { st.gearDir = 0; wingGear.visible = false; } }
+    }
+    st.soar = st.flying && boost && !input.frozen;
+    if (st.flying) {
+      // fly where the camera looks (level when the camera is at its usual tilt); Space climbs, Q dives
+      const p2 = st.camPitch + 0.18, cp = Math.cos(p2);
+      fwd3.set(-Math.sin(st.camYaw) * cp, Math.sin(p2), -Math.cos(st.camYaw) * cp);   // look up to climb, down to dive
+      const spd = st.soar ? SOAR : FLY, climb = (keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0) + (input.up || 0);
+      const tx = (fwd3.x * my + right.x * mx) * spd, tz = (fwd3.z * my + right.z * mx) * spd, ty = fwd3.y * my * spd + climb * (st.soar ? 14 : 8);
+      const k = Math.min(1, dt * (st.soar ? 1.8 : 2.4));
+      vel.x += (tx - vel.x) * k; vel.z += (tz - vel.z) * k; vel.y += (ty - vel.y) * k;
+      if (jumped) vel.y += 6;                                                       // touch: the jump button flaps you up
+      pos.addScaledVector(vel, dt);
+      const hs = Math.hypot(vel.x, vel.z);
+      if (hs > 0.5) { const want = Math.atan2(-vel.x, -vel.z); st.yaw += Math.atan2(Math.sin(want - st.yaw), Math.cos(want - st.yaw)) * Math.min(1, dt * 5); }
+      st.speed = hs;
+    } else if (st.riding) { // the scooter keeps momentum and steers smoothly
       const target = mag > 0.05 ? (st.turbo ? TURBO : SCOOT) * mag : 0;
       st.speed += (target - st.speed) * Math.min(1, dt * (target > st.speed ? (st.turbo ? 2.6 : 1.6) : 2.5));
       if (mag > 0.05) { const want = Math.atan2(-move.x, -move.z); st.yaw += Math.atan2(Math.sin(want - st.yaw), Math.cos(want - st.yaw)) * Math.min(1, dt * 4); }
@@ -171,8 +233,12 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     }
     collide(); collideProps();
     const g = heightAt(pos.x, pos.z);
-    st.vy -= 14 * dt; pos.y += st.vy * dt;
-    if (pos.y <= g) { pos.y = g; st.vy = 0; st.ground = true; }
+    if (st.flying) {   // skim the ground rather than land; never above the ceiling
+      if (pos.y < g + 0.05) { pos.y = g + 0.05; if (vel.y < 0) vel.y = 0; }
+      if (pos.y > g + CEIL) { pos.y = g + CEIL; if (vel.y > 0) vel.y = 0; }
+      st.vy = 0; st.ground = false;
+    } else { st.vy -= 14 * dt; pos.y += st.vy * dt; }
+    if (!st.flying && pos.y <= g) { pos.y = g; st.vy = 0; st.ground = true; }
     else if (st.ground && pos.y - g < 0.4 && st.vy <= 0) pos.y = g;
 
     const moved = Math.hypot(pos.x - x0, pos.z - z0);
@@ -197,17 +263,43 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
       else { a.rotation.x = (i ? -swing : swing) * 0.55; a.rotation.z = i ? 0.08 : -0.08; }
     });
 
+    // ---- wings: equip animation, flight pose, flapping, thrusters
+    if (wingGear.visible) {
+      const g2 = st.gear || 0, ease = x => { const c = 1.70158; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+      const sh = g2 < 0.35 ? ease(g2 / 0.35) : 1, open = Math.min(1, Math.max(0, (g2 - 0.3) / 0.45));
+      shellG.scale.setScalar(Math.max(0.001, sh)); wingGear.rotation.set(0, 0, 0);
+      const hs = st.flying ? Math.min(1, st.speed / FLY) : 0, flap = st.soar ? 0.12 * Math.sin(t * 9) : Math.sin(t * (st.flying ? (5 + 4 * (1 - hs)) : 3)) * (0.35 + 0.25 * (1 - hs));
+      wings.forEach((w, i) => { const sd = i ? 1 : -1;
+        w.scale.setScalar(0.15 + 0.85 * open);
+        w.rotation.set(0.15 + (st.soar ? 0.55 : 0.1) , sd * (1.25 * (1 - open) + (st.soar ? 0.75 : 0.15)), sd * (-0.35 * (1 - open) + (open > 0.99 ? flap : Math.sin(open * Math.PI) * 0.5)));
+      });
+      thrust.visible = st.soar && st.speed > 4; if (thrust.visible) thrust.scale.setScalar(0.8 + Math.random() * 0.5);
+      // gold ring sweeps up during the first half of equipping, sparkles drift and fade
+      const ringOn = st.gearDir !== 0 && g2 < 0.7; fxRing.visible = ringOn;
+      if (ringOn) { const k2 = g2 / 0.7; fxRing.position.y = 0.1 + k2 * 2.0; fxRing.scale.setScalar(1.4 - k2 * 0.6); fxRing.material.opacity = Math.sin(k2 * Math.PI); }
+      sparks.visible = st.gearDir !== 0;
+      if (sparks.visible) { const a = sparkGeo.attributes.position; sparkV.forEach((v, i) => { v[0] += v[3] * dt; v[1] += v[4] * dt; v[2] += v[5] * dt; v[4] -= 3 * dt; a.setXYZ(i, v[0], v[1], v[2]); }); a.needsUpdate = true; sparks.material.opacity = 1 - Math.abs(g2 - 0.5); }
+    }
+    if (st.flying) {   // lean into the flight (rotating about the hips), arms forward when soaring
+      const lean = -Math.min(1.25, (st.speed / FLY) * 0.9 + (st.soar ? 0.35 : 0)), bob = Math.sin(t * 2.2) * 0.06;
+      figure.rotation.x = lean; figure.position.set(0, 0.9 - 0.9 * Math.cos(lean) + bob, -0.9 * Math.sin(lean));
+      legs.forEach((l, i) => { l.rotation.x = 0.15 + (i ? 0.1 : -0.05) + Math.sin(t * 3 + i) * 0.08; });
+      arms.forEach((a, i) => { if (st.soar) { a.rotation.x = -2.9; a.rotation.z = i ? 0.15 : -0.15; } else { a.rotation.x = -0.25 + Math.sin(t * 4 + i) * 0.12; a.rotation.z = i ? 0.55 : -0.55; } });
+    } else if (!st.sit) { figure.rotation.x = 0; figure.position.z = 0; }
+    // crouch as the wings open, just before the hop
+    if (st.gearDir > 0 && !st.flying) { const c = Math.sin(Math.min(1, (st.gear || 0) / 0.82) * Math.PI) * 0.18; figure.position.y -= c; legs.forEach(l => { l.rotation.x = -c * 2.5; }); }
+
     // camera: orbit the pivot, pull in when blocked
     const pivot = new THREE.Vector3(pos.x, pos.y + EYE + (st.riding ? 0.17 : 0), pos.z);
     const dir = new THREE.Vector3(Math.sin(st.camYaw) * Math.cos(st.camPitch), -Math.sin(st.camPitch), Math.cos(st.camYaw) * Math.cos(st.camPitch));
-    const want = DIST * (st.riding ? (st.turbo ? 1.5 : 1.3) : st.sprint ? 1.12 : 1);
+    const want = DIST * (st.flying ? (st.soar ? 2.0 : 1.5) : st.riding ? (st.turbo ? 1.5 : 1.3) : st.sprint ? 1.12 : 1);
     let free = want;
     for (let k = 0.3; k <= want; k += 0.25) { const p = pivot.clone().addScaledVector(dir, k); if (solid(p.x, p.y, p.z)) { free = Math.max(0.3, k - 0.3); break; } }
     st.camDist = free < st.camDist ? free : st.camDist + (free - st.camDist) * Math.min(1, dt * 3);
     camera.position.copy(pivot).addScaledVector(dir, st.camDist);
     rig.visible = st.camDist > 1.2;
     camera.lookAt(pivot);
-    const fov = (camera.aspect < 1 ? 75 : 55) + ((st.sprint || st.riding) && moved > 0 ? 5 * Math.min(1, sp / SCOOT) + (st.turbo ? 8 * Math.min(1, sp / TURBO) : 0) : 0);
+    const fov = (camera.aspect < 1 ? 75 : 55) + (st.flying ? 4 * Math.min(1, st.speed / FLY) + (st.soar ? 12 * Math.min(1, st.speed / SOAR) : 0) : 0) + ((st.sprint || st.riding) && moved > 0 ? 5 * Math.min(1, sp / SCOOT) + (st.turbo ? 8 * Math.min(1, sp / TURBO) : 0) : 0);
     if (!window.toolkit?.lockFov && Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix(); }
   }
 
@@ -216,7 +308,8 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     go(x, z) { pos.set(x, heightAt(x, z), z); st.vy = 0; },
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },
     face(yaw) { st.yaw = yaw; },
-    ride(on) { st.riding = on; st.speed = 0; },
+    ride(on) { if (on && (st.flying || st.gearDir)) return; st.riding = on; st.speed = 0; },
+    setWings, get flying() { return st.flying; },
     dress, sit(b) { st.sit = { x: b.x, y: b.y, z: b.z, yaw: b.yaw }; st.sitT = 0; st.camYaw = b.yaw + 0.5; }, stand,
   };
 }

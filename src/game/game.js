@@ -168,6 +168,7 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
   let target = null, riding = null, slow = 0, offerMode = false;
   const now = () => Date.now() / 1000;
   function nearest() {
+    if (player.flying) return null;   // nothing to interact with mid-air
     const p = player.pos;
     if (riding) return { kind: 'dismount', label: 'Step off the Lime' };
     const dT = Math.hypot(p.x - T.x, p.z - T.z);
@@ -204,6 +205,7 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
   function alt() { if (target?.kind === 'testudo') openBag(true); }
   // summon a Lime right next to you (L, or the scooter button)
   function summonLime() {
+    if (player.flying) { toast('🕊️ Land first (G) to ride a Lime.'); return; }
     if (riding || input.frozen) return;
     const p = player.pos, yaw = player.state.yaw, x = p.x + Math.cos(yaw) * 1.1, z = p.z - Math.sin(yaw) * 1.1;
     let l = limes.find(l => l.summoned);

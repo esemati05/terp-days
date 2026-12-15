@@ -192,6 +192,7 @@
 <div id="buttons" class="hud">
   <button id="btn-photo" title="Photo mode (P)">📷<small>P</small></button>
   <button id="btn-wardrobe" title="Wardrobe (C)">👕<small>C</small></button>
+  <button id="btn-wings" title="Terrapin wings: fly (G)">🕊️<small>G</small></button>
   <button id="btn-lime" title="Summon a Lime (L)">🛴<small>L</small></button>
   <button id="btn-journal" title="Journal (J)">🗒️<small>J</small></button>
   <button id="btn-book" title="Textbook (B)">📕<small>B</small></button>
@@ -253,7 +254,7 @@
       'Tip: squirrels love you if you stand still and press E nearby.', 'Tip: stand in the frisbee\'s path on the Mall to catch it.',
       'Tip: sit on a bench and watch campus go by.', 'Tip: P opens photo mode. Snap one, or copy a link to the spot you\'re standing in.',
       'Tip: open the journal (J) for today\'s three challenges.', 'Tip: tap the clock at the top to change the time of day and the weather.',
-      'Tip: follow the campus tour and listen in at each stop.', 'Tip: your class standing unlocks hats in the wardrobe (C).'];
+      'Tip: follow the campus tour and listen in at each stop.', 'Tip: your class standing unlocks hats in the wardrobe (C).', 'Tip: press G for the Terrapin wings. Look where you want to go, Space climbs, Q dives, Shift soars.'];
     var i = Math.floor(Math.random() * tips.length), el = document.getElementById('tip');
     function next() { if (!el) return; el.style.opacity = 0; setTimeout(function () { el.textContent = tips[i++ % tips.length]; el.style.opacity = .75; }, 450); }
     next(); var h = setInterval(function () { if (document.getElementById('loading').classList.contains('done')) clearInterval(h); else next(); }, 4200);
