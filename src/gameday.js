@@ -248,7 +248,7 @@ export function createGameDay({ scene, data, player, game, records, heightAt, da
   const smoke = new THREE.Points(smokeGeo, new THREE.PointsMaterial({ color: '#d8d4cc', size: 1.4, transparent: true, opacity: 0.35, depthWrite: false })); smoke.frustumCulled = false; smoke.layers.set(1); group.add(smoke);
   game.extra.push(p => {
     if (player.flying || player.driving) return null;
-    for (const t of tail) { const d = Math.hypot(p.x - t.x, p.z - t.z); if (d < 3.6) return { d, kind: 'eat', label: t.fed ? 'Talk ball with the tailgaters' : 'Grab a burger at the tailgate', run: () => { if (!t.fed) { t.fed = true; game.state.energy = Math.min(100, (game.state.energy ?? 100) + 30); game.toast('🍔 "Here, have a burger! Go Terps!" +30 energy'); game.gain(5, 'Tailgated'); } else game.toast(['🗣️ "Our defense is looking crazy this year."', '🗣️ "Fear the Turtle!"', '🗣️ "Want to play cornhole after kickoff?"', '🗣️ "I have been coming to games since 1998."'][Math.floor(Math.random() * 4)]); } }; }
+    for (const t of tail) { const d = Math.hypot(p.x - t.x, p.z - t.z); if (d < 3.6) return { d, kind: 'eat', label: t.fed ? 'Talk ball with the tailgaters' : 'Grab a burger at the tailgate', run: () => { if (!t.fed) { t.fed = true; game.toast('🍔 "Here, have a burger! Go Terps!"'); game.gain(8, 'Tailgated'); } else game.toast(['🗣️ "Our defense is looking crazy this year."', '🗣️ "Fear the Turtle!"', '🗣️ "Want to play cornhole after kickoff?"', '🗣️ "I have been coming to games since 1998."'][Math.floor(Math.random() * 4)]); } }; }
     return null;
   });
   // ------------------------------------------------------------------ fireworks

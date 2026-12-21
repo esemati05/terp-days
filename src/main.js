@@ -11,6 +11,7 @@ import { createPlayer, input } from './player.js';
 import { installDebug } from './debug.js';
 import { LANDMARKS, buildLandmarks } from './landmarks/index.js';
 import { buildUMD } from './landmarks/umd.js';
+import { knoxData, buildKnox } from './landmarks/knox.js';
 import { planMall, planTerrace, groundAreas, terraceAreas, surface, mallTrees, poolAt, straightenMallWalks, forecourts } from './landmarks/mallplan.js';
 import { createGame } from './game/game.js';
 import { createLeaves } from './leaves.js';
@@ -89,6 +90,7 @@ async function main() {
   }
   data.gis = gis;
   if (G) { data.treesUMD = G.trees; const t = []; for (let i = 0; i < G.trees.length; i += 6) if (G.trees[i + 2] < 4) t.push(G.trees[i], G.trees[i + 1]); data.trees = t; window.__gis = G; }
+  if (name === 'umd') knoxData(data);   // Knox Road as it is now (newer than the LiDAR and the OSM outlines)
   const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)));
   field.grade(buildings.records.filter(r => !r.style?.hidden && r.id !== plan?.mckId && !/McKeldin|Stadium|Tyser/i.test(r.name || '')));   // level each building's pad
   planTerrace(plan, buildings.records.find(r => r.id === plan?.mckId), heightAt);
@@ -96,7 +98,8 @@ async function main() {
   groundAreas(data, plan); terraceAreas(data, plan); forecourts(data, buildings.records);
   const walkOut = surface(plan, heightAt); // the walkable surface: terrain plus raised walks and terraces
   let indoorFloor = null; // set once the interiors exist: inside a building the room's floor replaces the terrain
-  const walkAt = (x, z) => indoorFloor?.(x, z) ?? walkOut(x, z);
+  let knoxStair = null;
+  const walkAt = (x, z) => indoorFloor?.(x, z) ?? knoxStair?.(x, z) ?? walkOut(x, z);
 
   bar(0.6, 'Laying the brick paths…'); await tick();
   const ground = paintGround(data, field, renderer);
@@ -106,6 +109,7 @@ async function main() {
   const umd = buildUMD({ data, records: buildings.records, heightAt });
   if (umd.holes) umd.holes.forEach((h, i) => terrainMesh.children[0].material.uniforms.uHoles.value[i].set(...h));
   scene.add(buildings.group, landmarks.group, umd.mesh);
+  if (name === 'umd') { const knox = buildKnox({ records: buildings.records, heightAt }); scene.add(knox.group); knoxStair = knox.stairAt; }
   if (umd.jetMesh) scene.add(umd.jetMesh);
   if (umd.waterMesh) scene.add(umd.waterMesh);
   for (const t of umd.texts || []) { t.layers.set(1); scene.add(t); }

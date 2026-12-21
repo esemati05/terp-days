@@ -188,6 +188,7 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
     const modern = sty.win >= 1;
     const ww = modern ? 2.4 + hash(b.id + 'w') * 1.2 : small ? 1.0 : 1.05 + hash(b.id + 'w') * 0.3;
     const style = [fh, ww, modern ? ww + 0.25 : ww + (small ? 1.8 : 1.5 + hash(b.id + 'b') * 0.9), 0];
+    rec.grid = { fh, ww, bay: style[2], lv: b.lv };   // the window grid, for details built to line up with it (knox.js)
     if (sty.stoneFloors) B.win[2] = sty.stoneFloors * fh - 0.1;      // a cream stone ground storey
     if (sty.bandFloor) B.win[3] = sty.bandFloor * fh - 0.55;          // a white band (entablature line) above this floor
 
@@ -227,7 +228,17 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
     } else if (area(outer) > 80) { // flat roof with a 0.7 m parapet
       const top = b.hflat != null ? base + b.hflat : base + b.h; // a measured sloped roof we can't pitch here: use its median height
       const par = top + 0.7, trim = rgb(sty.trim || palette.trim), ins = rings.map(r => inset(r, 0.3));
-      for (const r of rings) walls(B, r, foot, par, base, par - base, wall, 1, style);
+      if (sty.base || sty.top) {
+        // a facade in tiers (Knox Road): a different base storey (brick, storefront glass, dark panel) and/or a
+        // different top storey (dark metal penthouse). Same window grid throughout, only the cladding changes.
+        const tier = (t) => [rgb(t.wall || sty.wall || palette.wall), [t.win ?? sty.win ?? 0, t.tex ?? sty.tex ?? 0, 0, 0]];
+        const yb = sty.base ? Math.min(par - 1, base + sty.base.fl * fh) : foot, yt = sty.top ? Math.max(yb + 1, base + (b.lv - sty.top.fl) * fh + 0.3) : par;
+        const main = B.win;
+        if (sty.base) { const [c, w] = tier(sty.base); B.win = w; for (const r of rings) walls(B, r, foot, yb, base, par - base, c, 1, style); }
+        B.win = main; for (const r of rings) walls(B, r, yb, yt, base, par - base, wall, 1, style);
+        if (sty.top) { const [c, w] = tier(sty.top); B.win = w; for (const r of rings) walls(B, r, yt, par, base, par - base, c, 1, style); }
+        B.win = main;
+      } else for (const r of rings) walls(B, r, foot, par, base, par - base, wall, 1, style);
       for (const r of ins) walls(B, [...r].reverse(), top, par, base, 0, trim, 2, NO_STYLE); // inner face, facing the roof
       rings.forEach((r, k) => { const s = ins[k]; // parapet top
         for (let i = 0; i < r.length; i++) { const n = (i + 1) % r.length;
@@ -315,7 +326,7 @@ function buildingMaterial() {
               g = mix(g, uTrim * 0.95, clamp(mun, 0.0, 1.0) * glass * detail);
               float sill = on * step(abs(cx), ww * 0.5 + 0.12) * (1.0 - smoothstep(0.0, 0.1 + fw, abs(wy + wh * 0.5 + 0.06)));
               float lint = on * step(abs(cx), ww * 0.5 + 0.18) * (1.0 - smoothstep(0.0, 0.14 + fw, abs(wy - wh * 0.5 - 0.16)));
-              float litW = step(0.42, h21(vec2(floor(u / bay) * 1.7 + 3.1, fl * 2.3 + vWorld.x * 0.013)));  // ~60 % of rooms lit
+              float litW = step(0.42, h21(vec2(floor(u / bay) * 1.7 + 3.1, fl * 2.3 + floor(vStyle.w + 0.5) * 0.41)));  // ~60 % of rooms lit
               glow = glass * (1.0 - clamp(mun, 0.0, 1.0) * detail * 0.8) * litW * (0.75 + 0.5 * h21(vec2(fl, floor(u / bay))));
               glowFar = on * ww * wh / (bay * fh) * 0.58 * 0.9;
               near = mix(mix(col, uTrim, clamp(frame + sill, 0.0, 1.0)), g, glass);
@@ -332,7 +343,7 @@ function buildingMaterial() {
               float mull = 1.0 - smoothstep(0.0, 0.03 + fw * 2.0, abs(scx));
               g = mix(g, vec3(0.13), mull * detail * 0.7);
               float joint = (1.0 - smoothstep(0.0, 0.025 + fw, abs(fy - fh * 0.98))) * detail * 0.35;
-              float litW = step(0.4, h21(vec2(floor(u / sb) * 1.9 + 4.1, fl * 2.7 + vWorld.x * 0.017)));
+              float litW = step(0.4, h21(vec2(floor(u / sb) * 1.9 + 4.1, fl * 2.7 + floor(vStyle.w + 0.5) * 0.43)));
               glow = glass * (1.0 - mull * 0.8) * litW; glowFar = on * sw * sh / (sb * fh) * 0.6;
               near = mix(mix(col * (1.0 - joint), vec3(0.16, 0.17, 0.19), clamp(frame, 0.0, 1.0)), g, glass);
               far = mix(col, g * 0.7, on * sw * sh / (sb * fh));
@@ -344,7 +355,7 @@ function buildingMaterial() {
               vec3 g = mix(uGlass * vec3(0.9, 1.0, 1.15), uSkyMid, 0.55 * pow(1.0 - abs(dot(n, normalize(cameraPosition - vWorld))), 1.3));
               g *= 0.9 + 0.2 * h21(vec2(floor(u / 1.6), fl));
               g = mix(g, col, fin * detail * 0.85);
-              float litW = step(0.3, h21(vec2(floor(u / 3.2) * 1.3 + 2.7, fl * 3.1 + vWorld.z * 0.011)));
+              float litW = step(0.3, h21(vec2(floor(u / 3.2) * 1.3 + 2.7, fl * 3.1 + floor(vStyle.w + 0.5) * 0.37)));
               glow = glass * (1.0 - fin) * litW; glowFar = on * 0.7;
               near = mix(col, g, glass);
               far = mix(col, g, on * 0.82);
@@ -357,7 +368,7 @@ function buildingMaterial() {
               vec3 g = mix(uGlass * 1.1, uSkyMid, 0.45 * pow(1.0 - abs(dot(n, normalize(cameraPosition - vWorld))), 1.5));
               float mul = 1.0 - smoothstep(0.0, 0.04 + fw * 2.0, abs(fract(cx / 1.2 + 0.5) - 0.5) * 1.2);
               g = mix(g, vec3(0.12), mul * detail * 0.8);
-              float litW = step(0.35, h21(vec2(floor(u / bay) * 1.3 + 7.7, fl * 3.1 + vWorld.z * 0.011)));
+              float litW = step(0.35, h21(vec2(floor(u / bay) * 1.3 + 7.7, fl * 3.1 + floor(vStyle.w + 0.5) * 0.37)));
               glow = glass * (1.0 - mul * detail * 0.8) * litW; glowFar = on * ww * wh / (bay * fh) * 0.65;
               near = mix(col, g, glass);
               far = mix(col, g, on * ww * wh / (bay * fh));

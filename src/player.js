@@ -297,7 +297,7 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     if (input.frozen || st.rub > 0 || st.sit || st.frozenRace) mx = my = 0;
     st.bonk = Math.max(0, (st.bonk || 0) - dt);
     move.set(0, 0, 0).addScaledVector(fwd, my).addScaledVector(right, mx);
-    const boost = (input.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight')) && !st.tired;   // out of energy: no boost
+    const boost = (input.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight'));
     st.sprint = !st.riding && boost;
     st.turbo = st.riding && boost && !input.frozen;
     if (input.jump && st.ground && !input.frozen && !st.sit && !st.flying) { st.vy = st.riding ? 4 : 5; st.ground = false; }

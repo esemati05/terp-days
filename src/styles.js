@@ -39,6 +39,7 @@ export const STYLES = [
 // unnamed duplicates of buildings modelled by hand (OSM maps ESJ twice: the named outline and an unnamed copy)
 const HIDDEN_IDS = new Set(['w697457105', 'w980371045', 'w1183444263']); // ESJ duplicate; the stadium shell and a stand block (the bowl is built in gameday.js)
 export function styleFor(b) {
+  if (b.style) return { ...DEFAULT_STYLE, ...b.style };   // set on the building itself (landmarks/knox.js)
   if (HIDDEN_IDS.has(b.id)) return { ...DEFAULT_STYLE, hidden: true };
   const name = b.name || '';
   for (const [re, st] of STYLES) if (re.test(name)) return { ...DEFAULT_STYLE, ...st };

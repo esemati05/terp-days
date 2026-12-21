@@ -96,7 +96,7 @@ export function createPerksPlus({ scene, camera, player, game, perks, day, gamed
     // passives
     st.flyMult = has('gold') ? 1.4 : 1;
     st.walkMult = has('coffee') ? 1.1 : 1;
-    st.drainMult = has('coffee') ? 0.5 : 1;
+    st.coffeeMult = has('coffee') ? 2 : 1;
     game.xpMult = has('legend') ? 1.5 : has('tenure') ? 1.25 : 1;
     // golden trail while flying; the Legend's aura always
     emitAcc += dt;

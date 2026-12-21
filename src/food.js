@@ -1,6 +1,6 @@
-// food.js: energy and the dining halls. Energy (0-100) drains slowly as you walk and faster when you sprint, fly,
-// swim or boost; when it runs out you can't sprint, soar or use nitro until you eat. Eat at Yahentamitsi or South
-// Campus Dining Hall (walk up to the building and press E), or at the Stamp food court (inside Stamp).
+// food.js: the dining halls. Eat at Yahentamitsi, South Campus Dining Hall, Footnotes or the Stamp food court and get a
+// little XP (a bigger plate, a bit more). After a meal you're full for a minute and a half: you can keep eating, it just
+// doesn't count. Coffee-type drinks make you run faster for two minutes.
 const $ = id => document.getElementById(id);
 
 export const MENUS = {
@@ -19,7 +19,9 @@ export const MENUS = {
 };
 
 export function createFood({ player, game, records, emotes }) {
-  const S = game.state; if (S.energy == null) S.energy = 100;
+  const S = game.state; delete S.energy;
+  const xpOf = en => Math.max(2, Math.round(en / 5));
+  let fullUntil = 0;
   const halls = records.filter(r => r.name && /Yahentamitsi Dining|South Campus Dining/i.test(r.name));
   const distToRec = (r, x, z) => { const q = r.rings[0]; let best = 1e9; for (let i = 0; i < q.length; i += 2) { const j = (i + 2) % q.length, ax = q[i], az = q[i + 1], bx = q[j], bz = q[j + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return best; };
   const nameOf = r => /Yahentamitsi/i.test(r.name) ? 'Yahentamitsi Dining Hall' : 'South Campus Dining Hall';
@@ -28,36 +30,21 @@ export function createFood({ player, game, records, emotes }) {
   function menu(where) {
     const M = MENUS[where]; game.open('food');
     $('food-title').textContent = `${M.icon} ${where}`;
-    $('food-items').innerHTML = M.items.map(([e, n, en, d, fx], i) => `<button data-i="${i}"><span class="fe">${e}</span><b>${n}</b><span class="hint">${d}</span><span class="en">+${en} ⚡</span></button>`).join('');
+    $('food-items').innerHTML = M.items.map(([e, n, en, d, fx], i) => `<button data-i="${i}"><span class="fe">${e}</span><b>${n}</b><span class="hint">${d}</span><span class="en">+${xpOf(en)} XP</span></button>`).join('');
     $('food-items').querySelectorAll('button').forEach(b => b.onclick = () => eat(where, M.items[+b.dataset.i]));
-    $('food-energy').textContent = `Energy ${Math.round(S.energy)} / 100`;
+    $('food-energy').textContent = performance.now() < fullUntil ? "You're still full. Eat anyway, but it won't count for XP." : 'Every meal is worth a little XP.';
   }
   function eat(where, [e, n, en, , fx]) {
-    S.energy = Math.min(100, S.energy + en); S.meals = (S.meals || 0) + 1;
-    if (fx === 'coffee') boostUntil = performance.now() + 120000;
-    if (fx === 'sugar') { S.energy = Math.min(100, S.energy + 5); }
-    game.closeAll(); game.toast(`${e} ${n}. +${en} energy`); game.save();
-    emotes.show({ get head() { return [player.pos.x, player.pos.y + 2.1, player.pos.z]; } }, 'emoji:😋');
-    if (!S.ateAt || S.ateAt !== where) { S.ateAt = where; game.gain(5, `Ate at ${where.replace(' Dining Hall', '')}`); }
-    update(0);
+    S.meals = (S.meals || 0) + 1;
+    if (fx === 'coffee') boostUntil = performance.now() + 120000 * (player.state.coffeeMult || 1);
+    game.closeAll(); emotes.show({ get head() { return [player.pos.x, player.pos.y + 2.1, player.pos.z]; } }, 'emoji:😋');
+    const now = performance.now();
+    if (now < fullUntil) game.toast(`${e} ${n}. You're full, so no XP this time.`);
+    else { fullUntil = now + 90000; game.gain(xpOf(en) + (S.ateAt !== where ? 5 : 0), `${n} at ${where.replace(' Dining Hall', '')}`); S.ateAt = where; game.toast(`${e} ${n}. Delicious.`); }
+    game.save();
   }
   $('food').querySelector('.close').onclick = () => game.closeAll();
-  // ---------------------------------------------------------------- drain and its effects
-  let boostUntil = 0, warned = 0;
-  function update(dt) {
-    const st = player.state, moving = st.speed > 0.5;
-    let drain = 0.010;                                              // per second: about 0.6 a minute just being around
-    if (moving) drain += 0.012;
-    if (st.sprint && moving && !st.riding) drain += 0.05;
-    if (player.flying) drain += st.soar ? 0.09 : 0.035;
-    if (game.riding?.() && st.turbo) drain += 0.05;
-    if (player.driving && player.car.nitro) drain += 0.06;
-    S.energy = Math.max(0, S.energy - drain * (st.drainMult || 1) * dt);
-    st.tired = S.energy <= 0;                                       // the player can't sprint, soar or use nitro
-    st.caffeinated = performance.now() < boostUntil;
-    const fill = $('energyfill'); if (fill) { fill.style.width = `${S.energy}%`; fill.className = S.energy < 20 ? 'low' : ''; }
-    const now = performance.now();
-    if (S.energy < 20 && now - warned > 90000) { warned = now; game.toast(S.energy <= 0 ? '😵 Out of energy: no sprinting, soaring or nitro until you eat.' : '🍽️ Getting hungry. Yahentamitsi, South Campus Dining or Stamp.'); }
-  }
+  let boostUntil = 0;
+  function update() { player.state.caffeinated = performance.now() < boostUntil; }
   return { update, menu };
 }

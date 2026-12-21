@@ -12,7 +12,7 @@ export const PERKS = [
   { lv: 4, id: 'tele', key: 'KeyH', icon: '🌀', name: 'Testudo Teleporter', text: 'Fast travel to any landmark on campus. H to open.' },
   { lv: 5, id: 'wand', key: 'KeyO', icon: '🌦️', name: 'Weather Wand', text: 'Cycle the sky: golden hour, rain, noon, night. O to wave it.' },
   { lv: 6, id: 'gold', icon: '👑', name: 'Golden Shell', text: 'Your wings fly 40% faster and leave a golden trail.', passive: true },
-  { lv: 7, id: 'coffee', icon: '☕', name: 'Bottomless Coffee', text: 'Energy drains half as fast, and you walk 10% faster.', passive: true },
+  { lv: 7, id: 'coffee', icon: '☕', name: 'Bottomless Coffee', text: 'Coffee boosts last twice as long, and you walk 10% faster.', passive: true },
   { lv: 8, id: 'mega', key: 'KeyM', icon: '📣', name: 'TA Megaphone', text: 'Everyone nearby stops and cheers for you (+5 XP, once every 2 minutes). M to shout.' },
   { lv: 9, id: 'drone', key: 'KeyU', icon: '🛸', name: 'Research Drone', text: 'A camera drone that films you from high above while you play. U to launch or land.' },
   { lv: 10, id: 'tenure', icon: '🎓', name: 'Tenure', text: 'All XP you earn is worth 25% more.', passive: true },

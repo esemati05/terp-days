@@ -218,8 +218,6 @@
   ol.board { list-style: none; padding: 0; margin: 6px 0; } ol.board li { display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 8px; } ol.board li:nth-child(odd) { background: rgb(59 42 32 / .05); } ol.board li.me { background: rgb(224 181 58 / .3); }
   .bigres { font-size: 28px; margin: 4px 0; } .pbtag { font-size: 14px; background: var(--gold); color: #3b2a20; border-radius: 999px; padding: 2px 10px; vertical-align: middle; }
 
-  #energybar { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; } #energybar > div { flex: 1; height: 6px; border-radius: 3px; background: rgb(59 42 32 / .15); overflow: hidden; }
-  #energyfill { height: 100%; width: 100%; background: linear-gradient(90deg, #e0b53a, #f2d24a); transition: width .4s; } #energyfill.low { background: #c8452c; animation: blink 1s infinite; } @keyframes blink { 50% { opacity: .4; } }
   #food-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-top: 8px; }
   #food-items button { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 10px; text-align: left; padding: 10px; border: 0; border-radius: 12px; background: rgb(255 253 246 / .85); cursor: pointer; font: inherit; box-shadow: 0 2px 8px rgb(40 20 10 / .1); }
   #food-items button:hover { background: #fff; } #food-items .fe { grid-row: span 3; font-size: 30px; align-self: center; } #food-items .en { color: #a8741a; font-size: 13px; }
@@ -301,7 +299,7 @@
 <canvas id="view" tabindex="0"></canvas>
 <div id="film"></div>
 
-<div id="hud-level" class="hud"><div id="lvl">Freshman</div><div id="xpbar"><div id="xpfill"></div></div><div id="xptext"></div><div id="energybar" title="Energy: eat at a dining hall"><span>⚡</span><div><div id="energyfill"></div></div></div></div>
+<div id="hud-level" class="hud"><div id="lvl">Freshman</div><div id="xpbar"><div id="xpfill"></div></div><div id="xptext"></div></div>
 <canvas id="minimap" class="hud" width="300" height="300"></canvas>
 <div id="place" class="hud"></div>
 <div id="toasts" class="hud"></div>
