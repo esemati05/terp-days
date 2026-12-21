@@ -38,7 +38,7 @@ export function createInteriors({ scene, player, game, records, heightAt, food, 
   const seats = [];                    // {x, y, z, yaw, room, kind}
   // ------------------------------------------------------------------ helpers shared by all rooms
   function room(id, name, O, w, d, h, colors, floorFn) {
-    const r = { id, name, O, w, d, h, floorFn, P: [], S: [], group: new THREE.Group(), people: [] };
+    const r = { id, name, O, w, d, h, floorFn, P: [], S: [], group: new THREE.Group(), people: [], counters: [] };
     r.P.push(...shell(w, h, d, colors).map(g => g.translate(O[0], 0, O[1])));
     r.S.push(...r.P.splice(0)); // shell parts drawn but casting no shadow
     root.add(r.group); rooms[id] = r; return r;
@@ -158,6 +158,40 @@ export function createInteriors({ scene, player, game, records, heightAt, food, 
     r.screen = { cv, tex: screenTex };
     r.spawn = [0, 12.2, Math.PI]; r.exit = [0, 12.6];
   }
+  // ================================================================== the dining halls (one shared layout, two looks)
+  function diningHall(id, name, O, menu, look) {
+    const r = room(id, name, O, 50, 34, look.h, { floor: look.floor, ceil: '#ecebe6', wall: look.wall, wall2: look.wall2 });
+    // a long glass wall on the north side (a window band showing a bright outside)
+    B(r, 48, look.h - 2.2, 0.05, 0, 1.0, -16.9, '#bcd3dc'); for (let x = -24; x <= 24; x += 2.4) B(r, 0.12, look.h - 2.2, 0.12, x, 1.0, -16.85, '#2b3035');
+    // stations round the walls: counter, back wall, a coloured sign each
+    const st = look.stations;
+    st.forEach(([lab, bg], i) => {
+      const left = i < st.length / 2, k = left ? i : i - Math.ceil(st.length / 2), n = Math.ceil(st.length / 2);
+      const z = -11 + k * (26 / Math.max(1, n - 1)), x = left ? -22 : 22, ry = left ? Math.PI / 2 : -Math.PI / 2;
+      B(r, 5.4, 1.05, 1.1, x + (left ? 1.4 : -1.4), 0, z, bg, true, Math.PI / 2); B(r, 5.6, 0.06, 1.3, x + (left ? 1.4 : -1.4), 1.05, z, '#e6e6e6', false, Math.PI / 2);
+      B(r, 6, 3.0, 0.3, x - (left ? 2.6 : -2.6), 0, z, '#3a3a3a', false, Math.PI / 2);
+      const sg = sign(label(lab, { w: 512, h: 128, bg, fg: '#fff', font: 'bold 64px system-ui' }), 3.8, 0.95); sg.position.set(r.O[0] + x - (left ? 2.4 : -2.4), 3.6, r.O[1] + z); sg.rotation.y = ry; r.group.add(sg);
+      person(r, x - (left ? 1.4 : -1.4), z, left ? Math.PI / 2 : -Math.PI / 2, 'walk');
+      r.counters.push([x + (left ? 2.4 : -2.4), z]);
+    });
+    // seating: long tables and round ones, students eating
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) {
+      const x = -12 + i * 6, z = -10 + j * 6.5;
+      if (j % 2 === 0) { B(r, 3.6, 0.74, 1.1, x, 0, z, look.table, true); for (const cx of [-1.1, 0, 1.1]) { chair(r, x + cx, z - 0.85, 0, 0, look.chair); chair(r, x + cx, z + 0.85, Math.PI, 0, look.chair); if (rnd() < 0.45) person(r, x + cx, z - 0.85, Math.PI); if (rnd() < 0.35) person(r, x + cx, z + 0.85, 0); } }
+      else { B(r, 1.3, 0.74, 1.3, x, 0, z, look.table, true); chair(r, x, z - 1.0, 0, 0, look.chair); chair(r, x, z + 1.0, Math.PI, 0, look.chair); if (rnd() < 0.5) person(r, x, z - 1.0, Math.PI); }
+      if (rnd() < 0.6) B(r, 0.32, 0.05, 0.32, x - 0.3, 0.74, z, '#f4f4f4');
+    }
+    // pendant lights, the dish return, a big name over the door
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { B(r, 0.02, look.h - 4.2, 0.02, -15 + i * 6, 4.2, -8 + j * 8, '#333'); B(r, 0.7, 0.45, 0.7, -15 + i * 6, 3.8, -8 + j * 8, look.lamp); }
+    B(r, 6, 1.2, 0.8, 16, 0, 15.4, '#9aa0a6', true);
+    const nm = sign(label(name.toUpperCase(), { w: 1024, h: 150, bg: look.bannerBg, fg: look.bannerFg, font: 'bold 70px system-ui', sub: 'Maryland Dining' }), 10, 1.5); nm.position.set(r.O[0], 5.2, r.O[1] + 16.9); nm.rotation.y = Math.PI; r.group.add(nm);
+    r.spawn = [0, 14.8, Math.PI]; r.exit = [0, 16.6]; r.menu = menu;
+    return r;
+  }
+  diningHall('yahen', 'Yahentamitsi Dining Hall', [4600, 0], 'Yahentamitsi Dining Hall', { h: 8, floor: '#b9b2a6', wall: '#d9d6cf', wall2: '#8f4634', table: '#c9a77a', chair: '#2f3a44', lamp: '#f2c79b', bannerBg: '#26313a', bannerFg: '#ffffff',
+    stations: [['GRILL', '#c8102e'], ['PIZZA', '#d9601a'], ['HALAL', '#2e7d4f'], ['DELI', '#7a5230'], ['SALAD', '#5f9a35'], ['PASTA', '#b8860b'], ['WOK', '#a3241e'], ['VEGAN', '#3d8b6e'], ['BAKERY', '#8d5a3b'], ['DESSERT', '#c04f8e'], ['BREAKFAST', '#d4a017']] });
+  diningHall('scd', 'South Campus Dining Hall', [4800, 0], 'South Campus Dining Hall', { h: 6.5, floor: '#a99a86', wall: '#efe7d6', wall2: '#e4d9c3', table: '#8f6a45', chair: '#7a2a2a', lamp: '#ffe2a8', bannerBg: '#e21833', bannerFg: '#ffd200',
+    stations: [['GRILL', '#c8102e'], ['PIZZA', '#d9601a'], ['DELI', '#7a5230'], ['SALAD', '#5f9a35'], ['SOUP', '#9a6b2e'], ['DESSERT', '#c04f8e']] });
   // ------------------------------------------------------------------ build meshes
   for (const r of Object.values(rooms)) {
     const solid = new THREE.Mesh(mergeGeometries(r.P), mat); solid.castShadow = solid.receiveShadow = true; r.group.add(solid);
@@ -189,7 +223,7 @@ export function createInteriors({ scene, player, game, records, heightAt, food, 
     if (!best) return null; const L = Math.hypot(best.nx, best.nz) || 1; let nx = best.nx / L, nz = best.nz / L;
     if ((rx - best.x) * nx + (rz - best.z) * nz < 0) { nx = -nx; nz = -nz; } return { x: best.x + nx * 1.6, z: best.z + nz * 1.6, nx, nz };
   };
-  const DOORS = [['mck', /McKeldin/i, [-150, 115]], ['stamp', /Stamp Student Union/i, [-150, -60]], ['esj', /Edward St\.? ?John/i, [81, 26]]];
+  const DOORS = [['mck', /McKeldin/i, [-150, 115]], ['stamp', /Stamp Student Union/i, [-150, -60]], ['esj', /Edward St\.? ?John/i, [81, 26]], ['yahen', /Yahentamitsi/i, [-135, -464]], ['scd', /South Campus Dining/i, [-103, 392]]];
   const doors = [];
   const matTex = label('ENTER', { w: 256, h: 96, bg: '#e21833', fg: '#ffd200', font: 'bold 60px system-ui' });
   for (const [id, re, ref] of DOORS) {
@@ -207,7 +241,7 @@ export function createInteriors({ scene, player, game, records, heightAt, food, 
       back = door; inside = r; root.visible = true; for (const x of Object.values(rooms)) x.group.visible = x === r;
       player.stand(); const [sx, sz, yaw] = r.spawn; player.go(r.O[0] + sx, r.O[1] + sz); player.state.camYaw = yaw + Math.PI;
       document.body.classList.add('indoors'); $('placechip').textContent = `📍 ${r.name}`; $('placechip').hidden = false;
-      game.toast(`🚪 ${r.name}. ${id === 'mck' ? 'Footnotes Café is by the door; sit at a study table to study.' : id === 'stamp' ? 'Walk up to a counter to order. Find a seat to eat.' : 'Grab a seat: class is in session.'}`);
+      game.toast(`🚪 ${r.name}. ${id === 'mck' ? 'Footnotes Café is by the door; sit at a study table to study.' : id === 'stamp' || r.menu ? 'Walk up to any station to order, then grab a seat.' : 'Grab a seat: class is in session.'}`);
       const S = game.state; S.visited = S.visited || {}; if (!S.visited[id]) { S.visited[id] = 1; game.gain(10, `Explored ${r.name}`); game.save(); }
     });
   }
@@ -228,6 +262,7 @@ export function createInteriors({ scene, player, game, records, heightAt, food, 
     const ex = Math.hypot(lx - r.exit[0], lz - r.exit[1]); if (ex < 2.2) return { d: ex, kind: 'door', label: 'Leave the building', run: leave };
     if (r.id === 'mck') { const dc = Math.hypot(lx - r.cafe[0], lz - r.cafe[1]); if (dc < 2.2) return { d: dc, kind: 'eat', label: 'Order at Footnotes Café', run: () => food.menu('Footnotes Café') }; }
     if (r.id === 'stamp') for (const [cx, cz] of r.counters) { const dc = Math.hypot(lx - cx, lz - cz); if (dc < 2.6) return { d: dc, kind: 'eat', label: 'Order at the Stamp food court', run: () => food.menu('Stamp food court') }; }
+    if (r.menu) for (const [cx, cz] of r.counters) { const dc = Math.hypot(lx - cx, lz - cz); if (dc < 2.6) return { d: dc, kind: 'eat', label: `Order at ${r.name}`, run: () => food.menu(r.menu) }; }
     let best = null, bd = 1.3; for (const s of seats) { if (s.room !== r.id || s.taken) continue; const d = Math.hypot(p.x - s.x, p.z - s.z); if (d < bd) { bd = d; best = s; } }
     if (best) return { d: bd, kind: 'bench', label: r.id === 'mck' ? 'Sit down and study' : r.id === 'esj' ? 'Take a seat for lecture' : 'Sit down', run: () => { player.sit(best); studying = 0; } };
     return null;

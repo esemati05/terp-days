@@ -1,6 +1,8 @@
 # Terp Days multiplayer + leaderboards: one Cloudflare Worker with a Durable Object per room.
-# Deploy:  npx wrangler login   then   npx wrangler deploy
+# Deploy:  pushes that change server/ deploy automatically (.github/workflows/deploy-server.yml),
+# or by hand: npx wrangler login, then npx wrangler deploy
 name = "terp-days"
+account_id = "c5c81ded64b5065bdf07f0438935c8bf"   # not a secret: it only says which Cloudflare account to deploy to
 main = "src/index.js"
 compatibility_date = "2025-06-01"
 

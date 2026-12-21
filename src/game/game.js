@@ -52,6 +52,7 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
   function gain(n, why) {
     if (!n) return;
     const before = levelFor(S.xp).idx;
+    if (n > 0 && api.xpMult > 1) n = Math.round(n * api.xpMult);   // Professor's tenure, the Legend's aura
     S.xp += n; save();
     toast(`+${n} XP · ${why}`, 'xp');
     const L = levelFor(S.xp);
@@ -379,10 +380,11 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
   }
 
   hud(); checkTasks();
-  return {
-    update, state: S, toast, gain, lose, save, mountLime, level: () => levelFor(S.xp), extra, open, closeAll, chime,
+  const api = {
+    update, state: S, toast, gain, lose, save, mountLime, level: () => levelFor(S.xp), levelName: xp => levelFor(xp).name, xpMult: 1, extra, open, closeAll, chime,
     progressOf: progress, riding: () => riding,
     markers: () => ({ items: items.filter(o => !o.it.hidden).map(o => [o.x, o.z]), limes: limes.filter(l => l !== riding).map(l => [l.x, l.z]), testudo: [T.x, T.z] }),
     welcome() { if (!S.welcomed) { S.welcomed = true; save(); setTimeout(() => toast(document.body.classList.contains('touch') ? '📕 You have your textbook. Tap 📕 to read it.' : '📕 You have your textbook. Press B to read it.'), 1200); setTimeout(() => toast("🐢 Testudo is waiting in front of McKeldin."), 4000); } },
   };
+  return api;
 }

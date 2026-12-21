@@ -24,6 +24,9 @@ export function applyUMDGIS(data, gis) {
   for (const f of gis.fields || []) if (/athletic field|tennis|basketball|volleyball|greens|fairway/.test(f.k)) data.areas.push({ k: /volleyball/.test(f.k) ? 'sand' : /tennis|basketball/.test(f.k) ? 'court' : 'pitch', rings: f.r, umd: true });
   // building outlines: give each OSM building UMD's outline (largest overlap by centroid), add UMD buildings OSM lacks
   const osm = data.buildings.map(b => ({ b, box: bbox(b.rings[0]) }));
+  // a UMD outline whose centroid misses every OSM building (a U- or L-shaped hall) can still be the same building:
+  // if most of its corners fall inside one OSM outline, it is a duplicate, not a building OSM lacks
+  const overlapsOSM = r => { const [x0, z0, x1, z1] = bbox(r); for (const o of osm) { if (o.box[0] > x1 || o.box[2] < x0 || o.box[1] > z1 || o.box[3] < z0) continue; let n = 0, m = 0; for (let i = 0; i < r.length; i += 2) { m++; if ([[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([a, b]) => inRing(r[i] + a, r[i + 1] + b, o.b.rings[0]))) n++; } if (n / m > 0.7) return true; } return false; };
   let swapped = 0, added = 0;
   for (const u of gis.buildings) {
     const r = u.r[0], [x0, z0, x1, z1] = bbox(r); let cx = 0, cz = 0; for (let i = 0; i < r.length; i += 2) { cx += r[i]; cz += r[i + 1]; } cx /= r.length / 2; cz /= r.length / 2;
@@ -31,7 +34,7 @@ export function applyUMDGIS(data, gis) {
     if (hit.length) {
       const best = hit.sort((a, b) => Math.abs(area(a.b.rings[0]) - area(r)) - Math.abs(area(b.b.rings[0]) - area(r)))[0].b;
       if (Math.abs(area(best.rings[0]) - area(r)) < 0.6 * area(r)) { best.osmRings = best.rings; best.rings = u.r; best.umd = u.num; if (!best.name && u.n) best.name = u.n; swapped++; }
-    } else if (area(r) > 25) { data.buildings.push({ id: 'umd' + u.num, name: u.n, rings: u.r, h: 9, lv: 2, umd: u.num }); added++; }
+    } else if (area(r) > 25 && !overlapsOSM(r)) { data.buildings.push({ id: 'umd' + u.num, name: u.n, rings: u.r, h: 9, lv: 2, umd: u.num }); added++; }
   }
   return { swapped, added, trees: gis.trees };
 }

@@ -47,7 +47,7 @@ export const BOOK = {
     {
       title: 'Becoming a Senior (and Beyond)',
       pages: [
-        'You start as a Freshman. Earn XP and you will become a Sophomore, a Junior, a Senior… and then it keeps going. Super Senior. Ultra Senior. Señor Senior.\n\nThere is no shame in staying. The Mall is beautiful in the fall.',
+        'You start as a Freshman. Earn XP and you will become a Sophomore, a Junior, a Senior… and then it keeps going. Super Senior. Ultra Senior. Señor Senior. Then grad school: Grad Student, TA, PhD Candidate, Professor, Dean, University President… and one day, a Testudo Legend.\n\nThere is no shame in staying. The Mall is beautiful in the fall.',
         'How to earn XP: rub Testudo\'s nose. Leave offerings. Ride Limes. Collect things people have dropped around campus. Read this book. Some things are hidden. Look behind buildings and under trees.\n\nThis concludes your textbook. You have read more of it than most people read of theirs.',
       ],
       quiz: { q: 'Which level comes after Super Senior?', a: ['Mega Senior', 'Ultra Senior', 'Graduate', 'Señor Senior'], right: 1 },

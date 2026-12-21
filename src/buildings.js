@@ -141,7 +141,7 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
   const wallBase = new THREE.Color(palette.wall), hsl = {};
   wallBase.getHSL(hsl);
   for (const b0 of data.buildings) {
-    const sty = styleFor(b0), b = { ...b0, h: sty.h ?? b0.h, lv: sty.lv ?? b0.lv, rings: sty.ring ? [sty.ring] : b0.rings, wings: sty.wings || b0.wings }; // a style may correct the footprint or roofs (from photos)
+    const sty = styleFor(b0), b = { ...b0, h: sty.h ?? b0.h, lv: sty.lv ?? b0.lv, rings: sty.rings || (sty.ring ? [sty.ring] : b0.rings), wings: sty.wings || b0.wings }; // a style may correct the footprint or roofs (from photos)
     const rings = b.rings.map(toPts), outer = rings[0];
     // level pad: median ground along the outline (sampled every ~4 m)
     const g = [];
@@ -307,6 +307,21 @@ function buildingMaterial() {
               near = mix(mix(col, uTrim, clamp(frame + sill, 0.0, 1.0)), g, glass);
               near = mix(near, mix(col, uTrim, 0.5), lint * 0.7);
               far = mix(col, mix(uGlass, uTrim, 0.25), on * ww * wh / (bay * fh) * 0.9);
+            } else if (wtype > 2.5) {
+              // tall slot windows in white panels (Pyon-Chen, Johnson-Whittle): narrow dark glass, panel joints
+              float sb = 2.6, scx = (fract(u / sb) - 0.5) * sb, sw = 1.05, sh = fh * 0.8, sy = fy - fh * 0.12 - sh * 0.5;
+              vec2 q = abs(vec2(scx, sy)) - vec2(sw, sh) * 0.5;
+              float d = max(q.x, q.y);
+              float glass = (1.0 - smoothstep(-fw, fw, d + 0.06)) * on, frame = (1.0 - smoothstep(-fw, fw, d)) * on - glass;
+              vec3 g = mix(uGlass * vec3(0.8, 0.95, 1.0), uSkyMid, 0.5 * pow(1.0 - abs(dot(n, normalize(cameraPosition - vWorld))), 1.4));
+              g *= 0.85 + 0.25 * h21(vec2(floor(u / sb), fl));
+              float mull = 1.0 - smoothstep(0.0, 0.03 + fw * 2.0, abs(scx));
+              g = mix(g, vec3(0.13), mull * detail * 0.7);
+              float joint = (1.0 - smoothstep(0.0, 0.025 + fw, abs(fy - fh * 0.98))) * detail * 0.35;
+              float litW = step(0.4, h21(vec2(floor(u / sb) * 1.9 + 4.1, fl * 2.7 + vWorld.x * 0.017)));
+              glow = glass * (1.0 - mull * 0.8) * litW; glowFar = on * sw * sh / (sb * fh) * 0.6;
+              near = mix(mix(col * (1.0 - joint), vec3(0.16, 0.17, 0.19), clamp(frame, 0.0, 1.0)), g, glass);
+              far = mix(col, g * 0.7, on * sw * sh / (sb * fh));
             } else if (wtype > 1.5) {
               // curtain wall (Iribe): floor-to-floor glass, a slim spandrel band at each slab, pale vertical fins
               float band = 1.0 - smoothstep(0.55 - fw, 0.55 + fw, fy);

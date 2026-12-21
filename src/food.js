@@ -23,11 +23,7 @@ export function createFood({ player, game, records, emotes }) {
   const halls = records.filter(r => r.name && /Yahentamitsi Dining|South Campus Dining/i.test(r.name));
   const distToRec = (r, x, z) => { const q = r.rings[0]; let best = 1e9; for (let i = 0; i < q.length; i += 2) { const j = (i + 2) % q.length, ax = q[i], az = q[i + 1], bx = q[j], bz = q[j + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return best; };
   const nameOf = r => /Yahentamitsi/i.test(r.name) ? 'Yahentamitsi Dining Hall' : 'South Campus Dining Hall';
-  game.extra.push(p => {
-    if (player.flying || player.driving) return null;
-    for (const r of halls) { const d = distToRec(r, p.x, p.z); if (d < 4) return { d, kind: 'eat', label: `Eat at ${nameOf(r)}`, run: () => menu(nameOf(r)) }; }
-    return null;
-  });
+  // the dining halls are entered through their doors (interiors.js); their stations open these menus
   // ---------------------------------------------------------------- the menu
   function menu(where) {
     const M = MENUS[where]; game.open('food');
@@ -56,7 +52,7 @@ export function createFood({ player, game, records, emotes }) {
     if (player.flying) drain += st.soar ? 0.09 : 0.035;
     if (game.riding?.() && st.turbo) drain += 0.05;
     if (player.driving && player.car.nitro) drain += 0.06;
-    S.energy = Math.max(0, S.energy - drain * dt);
+    S.energy = Math.max(0, S.energy - drain * (st.drainMult || 1) * dt);
     st.tired = S.energy <= 0;                                       // the player can't sprint, soar or use nitro
     st.caffeinated = performance.now() < boostUntil;
     const fill = $('energyfill'); if (fill) { fill.style.width = `${S.energy}%`; fill.className = S.energy < 20 ? 'low' : ''; }

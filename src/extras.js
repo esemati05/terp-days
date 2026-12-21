@@ -190,7 +190,7 @@ export function createExtras({ scene, camera, canvas, renderNow, player, game, n
   // ---------------------------------------------------------------- wardrobe
   S.look = { ...DEFAULT_LOOK, ...(S.look || {}) };
   player.dress(S.look);
-  const levelIdx = () => game.level().idx, LV = ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Super Senior', 'Ultra Senior', 'Señor Senior'];
+  const levelIdx = () => game.level().idx, LV = game.LEVEL_NAMES || ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Super Senior', 'Ultra Senior', 'Señor Senior', 'Grad Student', 'Teaching Assistant', 'PhD Candidate', 'Professor', 'Dean', 'University President', 'Testudo Legend'];
   function renderWardrobe() {
     const L = levelIdx();
     $('wardrobe-rows').innerHTML = Object.entries(WARDROBE).map(([k, w]) => `<div class="row"><h3>${w.label}</h3><div class="swatches">${w.items.map(([v, need, label]) => {

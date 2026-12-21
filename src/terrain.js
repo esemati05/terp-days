@@ -17,20 +17,47 @@ export function makeHeightField(t) {
   // lattice: ~6 m cells, at most 256 per side
   const W = dx * (nx - 1), D = dz * (nz - 1);
   const sx = Math.min(400, Math.ceil(W / 4.5)), sz = Math.min(400, Math.ceil(D / 4.5)), cx = W / sx, cz = D / sz;
+  // grading: a per-lattice-node correction, so building pads can be levelled (cut and fill) without touching the data
+  const corr = new Float32Array((sx + 1) * (sz + 1));
+  const node = (x, z) => { const i = Math.round((x - x0) / cx), j = Math.round((z - z0) / cz); const k = (i < 0 || j < 0 || i > sx || j > sz) ? -1 : j * (sx + 1) + i; return grid(x, z) + (k >= 0 ? corr[k] : 0); };
   const heightAt = (x, z) => {
     const fx = Math.min(Math.max((x - x0) / cx, 0), sx - 1e-4), fz = Math.min(Math.max((z - z0) / cz, 0), sz - 1e-4);
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j;
     const X = x0 + i * cx, Z = z0 + j * cz;
-    const a = grid(X, Z), b = grid(X + cx, Z), c = grid(X, Z + cz), d = grid(X + cx, Z + cz);
+    const a = node(X, Z), b = node(X + cx, Z), c = node(X, Z + cz), d = node(X + cx, Z + cz);
     return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
   };
-  return { heightAt, grid, x0, z0, W, D, sx, sz, cx, cz };
+  // Level the ground round each building to its pad height, blending back to the natural slope over `margin` metres,
+  // so no building looks half-buried in a hill (the downhill side keeps its stone foundation).
+  function grade(records, margin = 10, flat = 5) {   // full levelling within `flat` m of the walls, then a blend
+    const wgt = new Float32Array(corr.length);
+    const segDist = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2)); return Math.hypot(px - ax - dx * t, pz - az - dz * t); };
+    const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+    let n = 0;
+    for (const b of records) {
+      const [bx0, bz0, bx1, bz1] = b.box, r = b.rings[0];
+      const M = margin + flat, i0 = Math.max(0, Math.floor((bx0 - M - x0) / cx)), i1 = Math.min(sx, Math.ceil((bx1 + M - x0) / cx));
+      const j0 = Math.max(0, Math.floor((bz0 - M - z0) / cz)), j1 = Math.min(sz, Math.ceil((bz1 + M - z0) / cz));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const X = x0 + i * cx, Z = z0 + j * cz;
+        let d = 0; if (!inRing(r, X, Z)) { d = 1e9; for (let k = 0; k < r.length; k++) d = Math.min(d, segDist(X, Z, ...r[k], ...r[(k + 1) % r.length])); }
+        d = Math.max(0, d - flat); if (d > margin) continue;
+        const t = d / margin, w = 1 - t * t * (3 - 2 * t), k = j * (sx + 1) + i;
+        const g = grid(X, Z), diff = b.base - g; if (Math.abs(diff) < 0.15 || Math.abs(diff) > 14) continue;
+        if (w < wgt[k] - 0.02) continue;
+        if (Math.abs(w - wgt[k]) <= 0.02 && diff * w >= corr[k]) continue;   // two pads meet: cut to the lower one, never bury a wall
+        wgt[k] = w; corr[k] = diff * w; n++;
+      }
+    }
+    return n;
+  }
+  return { heightAt, grid, node, grade, x0, z0, W, D, sx, sz, cx, cz };
 }
 
 // The terrain mesh, textured with the painted ground canvas (ground.js) in world space, plus an apron out to the
 // horizon so the edge of the data never shows as a cliff against the sky.
 export function buildTerrain(field, groundTex) {
-  const { grid, x0, z0, W, D, sx, sz, cx, cz } = field;
+  const { node: grid, x0, z0, W, D, sx, sz, cx, cz } = field;
   const pos = [], idx = [];
   for (let j = 0; j <= sz; j++) for (let i = 0; i <= sx; i++) {
     const x = x0 + i * cx, z = z0 + j * cz;

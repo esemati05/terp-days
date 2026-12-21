@@ -9,9 +9,16 @@ export const LEVELS = [
   { name: 'Super Senior', xp: 900 },
   { name: 'Ultra Senior', xp: 1350 },
   { name: 'Señor Senior', xp: 1900 },
+  { name: 'Grad Student', xp: 2600 },
+  { name: 'Teaching Assistant', xp: 3400 },
+  { name: 'PhD Candidate', xp: 4300 },
+  { name: 'Professor', xp: 5300 },
+  { name: 'Dean', xp: 6500 },
+  { name: 'University President', xp: 8000 },
+  { name: 'Testudo Legend', xp: 10000 },
 ];
-// Past the last named level, every `NEXT_STEP` XP adds a numbered level: "Señor Senior II", "III", ...
-export const NEXT_STEP = 700;
+// Past the last named level, every `NEXT_STEP` XP adds a numbered level: "Testudo Legend II", "III", ...
+export const NEXT_STEP = 2000;
 
 export const XP = {
   rubNose: 15,          // every rub of Testudo's nose (rub as much as you like)

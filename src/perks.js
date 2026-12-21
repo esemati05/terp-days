@@ -9,11 +9,19 @@ export const PERKS = [
   { lv: 1, id: 'radar', key: 'KeyR', icon: '📡', name: 'Huzz Radar', text: 'A tablet radar that picks up the women walking around you. R to whip it out.' },
   { lv: 2, id: 'anki', key: 'KeyN', icon: '🗂️', name: 'Anki cards', text: 'Flashcard decks to flip through: UMD trivia and data skills. N to open.' },
   { lv: 3, id: 'car', key: 'KeyK', icon: '🏎️', name: 'The Coupe', text: 'A very loud sports coupe. Space to drift, Shift for nitro. Crashing into cars costs XP. K to drive.' },
-  { lv: 4, icon: '🌀', name: 'Testudo Teleporter', text: 'Coming soon: fast travel to any landmark.', soon: true },
-  { lv: 5, icon: '🌦️', name: 'Weather Wand', text: 'Coming soon: change the weather wherever you point.', soon: true },
-  { lv: 6, icon: '👑', name: 'Golden Shell', text: 'Coming soon: golden wings and a victory lap over campus.', soon: true },
+  { lv: 4, id: 'tele', key: 'KeyH', icon: '🌀', name: 'Testudo Teleporter', text: 'Fast travel to any landmark on campus. H to open.' },
+  { lv: 5, id: 'wand', key: 'KeyO', icon: '🌦️', name: 'Weather Wand', text: 'Cycle the sky: golden hour, rain, noon, night. O to wave it.' },
+  { lv: 6, id: 'gold', icon: '👑', name: 'Golden Shell', text: 'Your wings fly 40% faster and leave a golden trail.', passive: true },
+  { lv: 7, id: 'coffee', icon: '☕', name: 'Bottomless Coffee', text: 'Energy drains half as fast, and you walk 10% faster.', passive: true },
+  { lv: 8, id: 'mega', key: 'KeyM', icon: '📣', name: 'TA Megaphone', text: 'Everyone nearby stops and cheers for you (+5 XP, once every 2 minutes). M to shout.' },
+  { lv: 9, id: 'drone', key: 'KeyU', icon: '🛸', name: 'Research Drone', text: 'A camera drone that films you from high above while you play. U to launch or land.' },
+  { lv: 10, id: 'tenure', icon: '🎓', name: 'Tenure', text: 'All XP you earn is worth 25% more.', passive: true },
+  { lv: 11, id: 'fire', key: 'KeyX', icon: '🎆', name: "Dean's Fireworks", text: 'Launch a fireworks show right above you, day or night. X to light.' },
+  { lv: 12, id: 'snow', key: 'KeyZ', icon: '❄️', name: 'Snow Day', text: 'Declare a snow day: snow falls over campus until you call it off. Z to toggle.' },
+  { lv: 13, id: 'legend', icon: '🐢', name: 'Legend Aura', text: 'A golden aura follows you, and XP is worth 50% more (replaces Tenure).', passive: true },
 ];
-const LV = ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Super Senior', 'Ultra Senior', 'Señor Senior'];
+import { LEVELS } from './game/config.js';
+const LV = LEVELS.map(l => l.name);
 
 const DECKS = {
   'UMD': [
@@ -55,9 +63,9 @@ const DECKS = {
 
 export function createPerks({ player, game, npcs, emotes, camera, debug }) {
   const S = game.state, level = () => game.level().idx;
-  const has = id => debug?.allPerks || level() >= PERKS.find(p => p.id === id).lv;
+  const has = id => debug?.allPerks || level() >= (PERKS.find(p => p.id === id)?.lv ?? 99);
   const modalOpen = () => !!document.querySelector('.modal.open');
-  function refresh() { for (const p of PERKS) if (p.id) $('btn-' + p.id).hidden = !has(p.id); }
+  function refresh() { for (const p of PERKS) if (p.id && $('btn-' + p.id)) $('btn-' + p.id).hidden = !has(p.id); window.dispatchEvent(new Event('perks-refresh')); }
   let lastLv = level();
   function levelCheck() {
     const L = level(); if (L === lastLv) return;

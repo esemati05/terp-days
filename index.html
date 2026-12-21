@@ -228,6 +228,10 @@
   body.indoors #place { display: none; }
   body.touch #placechip { top: 150px; font-size: 13px; } body.touch #racehud { top: 160px; } body.touch #racearrow { top: 250px; }
   .ftcard { text-align: center; } #ftcanvas { width: min(420px, 86vw); height: auto; border-radius: 14px; touch-action: none; cursor: pointer; }
+  .perkrow { display: grid; grid-template-columns: 38px 1fr auto; gap: 10px; align-items: center; padding: 9px 4px; border-bottom: 1px solid rgb(59 42 32 / .1); }
+  .perkrow .pi { font-size: 26px; text-align: center; } .perkrow p { margin: 2px 0 0; font-size: 13px; } .perkrow .hint { margin-left: 8px; font-size: 12px; }
+  .perkrow.locked { opacity: .5; } .perkrow button small { opacity: .6; margin-left: 4px; }
+  .telelist { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; } .telelist button { padding: 10px; text-align: left; border: 0; border-radius: 10px; background: rgb(255 253 246 / .9); cursor: pointer; font: inherit; }
 </style>
 </head>
 <body>
@@ -246,6 +250,7 @@
   <button id="btn-race" title="Races and leaderboards (Y)">🏁<small>Y</small></button>
   <button id="btn-photo" title="Photo mode (P)">📷<small>P</small></button>
   <button id="btn-wardrobe" title="Wardrobe (C)">👕<small>C</small></button>
+  <button id="btn-perks" title="Perks">✨</button>
   <button id="btn-radar" class="perk" title="Huzz Radar (R)" hidden>📡<small>R</small></button>
   <button id="btn-anki" class="perk" title="Anki cards (N)" hidden>🗂️<small>N</small></button>
   <button id="btn-car" class="perk" title="The Coupe (K)" hidden>🏎️<small>K</small></button>
@@ -300,7 +305,7 @@
   <div class="tag">for the nonchalant geniuses</div>
   <div class="namebox"><label for="pname">Your name on campus</label><input id="pname" maxlength="16" placeholder="Terp" autocomplete="off" spellcheck="false"></div>
   <div class="menu"><button id="play" class="btn primary">Play</button><button id="howbtn" class="btn">How to play</button></div>
-  <div class="how" id="how">Walk the campus in the fall. Rub Testudo's nose, leave him offerings, hop on Lime scooters (riding across the lawns counts as <i>cutting through campus</i>), read your textbook, and pick up things people dropped. Every bit of XP moves you from Freshman toward Señor Senior.<br><br>Computer: WASD to walk, mouse to look, E to interact, F to leave an offering, L to summon a Lime (hold Shift on it for turbo), B textbook, I bag, J journal.<br>Phone: left stick to walk, drag to look, ✋ to interact, 🎁 to make an offering, 🛴 for a Lime (🏃 on and stick all the way for turbo).</div>
+  <div class="how" id="how">Walk the campus in the fall. Rub Testudo's nose, leave him offerings, hop on Lime scooters (riding across the lawns counts as <i>cutting through campus</i>), read your textbook, and pick up things people dropped. Every bit of XP moves you from Freshman through Señor Senior and on to Testudo Legend, and every level unlocks a perk (✨ shows them).<br><br>Computer: WASD to walk, mouse to look, E to interact, F to leave an offering, L to summon a Lime (hold Shift on it for turbo), B textbook, I bag, J journal.<br>Phone: left stick to walk, drag to look, ✋ to interact, 🎁 to make an offering, 🛴 for a Lime (🏃 on and stick all the way for turbo).</div>
   <div class="fine">Fan-made and unofficial. Not affiliated with the University of Maryland.<br>Map data © OpenStreetMap contributors · Campus GIS: UMD Facilities Management</div>
 </div>
 
@@ -314,6 +319,7 @@
   <p class="hint" id="anki-stats"></p></div></div>
 <div id="fade"></div><div id="placechip" class="hud" hidden></div>
 <div id="ftgame" class="modal"><div class="card ftcard"><button class="close" aria-label="Close">×</button><h2>🏀 Xfinity Center free throws</h2><p class="hint">Ten shots. The green zone shrinks every time you score.</p><canvas id="ftcanvas" width="420" height="460"></canvas></div></div>
+<div id="perkspanel" class="modal"><div class="card"><button class="close" aria-label="Close">×</button><h2>✨ Perks</h2><p class="hint">Every level unlocks something. Earn XP to climb from Freshman to Testudo Legend.</p><div id="perks-list"></div></div></div>
 <div id="food" class="modal"><div class="card"><button class="close" aria-label="Close">×</button><h2 id="food-title">Dining</h2><p class="hint" id="food-energy"></p><div id="food-items"></div></div></div>
 <div id="races" class="modal"><div class="card"><button class="close" aria-label="Close">×</button><h2>Races</h2><div id="races-body"></div></div></div>
 <div id="wardrobe" class="modal"><div class="card"><button class="close" aria-label="Close">×</button>

@@ -28,6 +28,7 @@ import { createRaces } from './races.js';
 import { createFood } from './food.js';
 import { createInteriors } from './interiors.js';
 import { createGameDay } from './gameday.js';
+import { createPerksPlus } from './perksplus.js';
 import { NET_URL } from './netconfig.js';
 import { toPts, inside, area } from './geom.js';
 
@@ -84,6 +85,7 @@ async function main() {
   data.gis = gis;
   if (G) { data.treesUMD = G.trees; const t = []; for (let i = 0; i < G.trees.length; i += 6) if (G.trees[i + 2] < 4) t.push(G.trees[i], G.trees[i + 1]); data.trees = t; window.__gis = G; }
   const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)));
+  field.grade(buildings.records.filter(r => !r.style?.hidden && r.id !== plan?.mckId && !/McKeldin|Stadium|Tyser/i.test(r.name || '')));   // level each building's pad
   planTerrace(plan, buildings.records.find(r => r.id === plan?.mckId), heightAt);
   straightenMallWalks(data, plan);
   groundAreas(data, plan); terraceAreas(data, plan); forecourts(data, buildings.records);
@@ -141,12 +143,14 @@ async function main() {
   const getName = () => (nameEl.value || '').trim() || 'Terp';
   nameEl.addEventListener('change', () => { try { localStorage.setItem('terpdays.name', nameEl.value.trim()); } catch {} net.rename?.(); });
   nameEl.addEventListener('keydown', e => e.stopPropagation());
-  const net = createNet({ scene, player, game, emotes, url: qs.get('net') || NET_URL, getName });
-  const races = createRaces({ scene, camera, player, game, npcs, umd, plan, records: buildings.records, heightAt, url: qs.get('net') || NET_URL, getName, perks });
+  const netUrl = qs.get('net') === 'off' ? '' : (qs.get('net') || NET_URL);   // ?net=off: play offline (tests)
+  const net = createNet({ scene, player, game, emotes, url: netUrl, getName });
+  const races = createRaces({ scene, camera, player, game, npcs, umd, plan, records: buildings.records, heightAt, url: netUrl, getName, perks });
   const food = createFood({ player, game, records: buildings.records, emotes });
   const interiors = createInteriors({ scene, player, game, records: buildings.records, heightAt: walkOut, food, avatar: player.avatar, mobile });
   indoorFloor = interiors.floorAt;
   const gameday = createGameDay({ scene, data, player, game, records: buildings.records, heightAt: walkOut, day, races, mobile, food });
+  const perksPlus = createPerksPlus({ scene, camera, player, game, perks, day, gameday, interiors, npcs, emotes, mobile });
   installTouch(canvas);
 
   const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
@@ -176,7 +180,7 @@ async function main() {
       camera.position.set(orbit.x + Math.sin(a) * r, orbit.y + 12 + Math.sin(clock * 0.1) * 3, orbit.z + Math.cos(a) * r);
       camera.lookAt(orbit);
     }
-    extras.update(dt); perks.update(dt); net.update(dt, clock); races.update(dt, clock); if (!titleOn) food.update(dt); interiors.update(dt, clock); gameday.update(dt, clock); if (interiors.inside) day.rain.visible = false;
+    extras.update(dt); perks.update(dt); net.update(dt, clock); races.update(dt, clock); if (!titleOn) food.update(dt); interiors.update(dt, clock); gameday.update(dt, clock); perksPlus.update(dt, clock); if (interiors.inside) day.rain.visible = false;
     const fc = extras.photoCam() || window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     sky.update(camera.position); trees.update(camera.position);
@@ -193,7 +197,7 @@ async function main() {
   };
   const info = { name, buildings: buildings.stats, landmarks: { ...landmarks.stats, umdTriangles: umd.triangles, found: Object.fromEntries(Object.entries(umd.place).map(([k, v]) => [k, v?.name || (Array.isArray(v) ? v.map(Math.round) : null)])) }, trees: trees.stats, testudo: [T.x, T.z].map(Math.round), spawn: spawn.map(Math.round) };
   installDebug({ renderer, frame, player, heightAt, info });
-  window.toolkit.game = game; window.toolkit.day = day; window.toolkit.extras = extras; window.toolkit.perks = perks; window.toolkit.net = net; window.toolkit.races = races; window.toolkit.food = food; window.toolkit.interiors = interiors; window.toolkit.gameday = gameday; window.toolkit.buildings = buildings; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
+  window.toolkit.game = game; window.toolkit.day = day; window.toolkit.extras = extras; window.toolkit.perks = perks; window.toolkit.net = net; window.toolkit.races = races; window.toolkit.food = food; window.toolkit.interiors = interiors; window.toolkit.gameday = gameday; window.toolkit.perksPlus = perksPlus; window.toolkit.buildings = buildings; window.toolkit.field = field; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
   window.toolkit.start = () => startPlay();
   // Match a Google Earth web camera (…/@lat,lon,alt a,dist d,fov y,heading h,tilt t) for side-by-side comparisons.
   window.toolkit.earth = (lat, lon, dist, heading, tilt, fovY = 35, lift = 0) => {

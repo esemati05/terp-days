@@ -498,6 +498,43 @@ export function buildUMD({ data, records, heightAt }) {
     bx(0.08, 1.6, 0.08, sx, base + 27.0, zc, '#d4b24a');
     for (const s2 of [-1, 1]) lamp(xf + 8, zc + s2 * 9);
   }
+
+  // ---------------------------------------------------------------- Pyon-Chen Hall (2023): the floors that bridge the
+  // covered passage through to La Plata, and the dark canopies at both ends of the passage
+  function pyonChen(rec) {
+    if (!rec) return;
+    const y0 = rec.base, x0 = -213.2, x1 = -193.3, z0 = -555.6, z1 = -540.9, H = 22.5, clear = 4.6, panel = '#eeeeea', glassC = '#3a4a56', dark = '#2b2f33';
+    const bx = (w, h, d, x, y, z, col) => push(new THREE.BoxGeometry(w, h, d).translate(x, y0 + y, z), col);
+    bx(x1 - x0, H - clear, z1 - z0, (x0 + x1) / 2, clear + (H - clear) / 2, (z0 + z1) / 2, panel);                 // the bridge block
+    for (let f = 0; f < 6; f++) for (const z of [z0 - 0.04, z1 + 0.04]) bx(x1 - x0 - 2.4, 2.3, 0.08, (x0 + x1) / 2, clear + 0.55 + f * 2.98 + 1.15, z, glassC);   // big glazed bays (the lounges)
+    for (const z of [z0 - 0.06, z1 + 0.06]) for (let k = 1; k < 5; k++) bx(0.12, H - clear - 0.8, 0.1, x0 + 1.2 + k * (x1 - x0 - 2.4) / 5, clear + (H - clear) / 2, z, dark);
+    bx(x1 - x0 + 0.4, 0.5, z1 - z0 + 0.4, (x0 + x1) / 2, clear - 0.25, (z0 + z1) / 2, dark);                      // the soffit over the passage
+    for (const [z, s2] of [[z0, -1], [z1, 1]]) { bx(x1 - x0 + 6, 0.55, 4.2, (x0 + x1) / 2, clear - 0.6, z + s2 * 2.1, dark); for (const x of [x0 + 1.2, x1 - 1.2]) bx(0.45, clear - 0.9, 0.45, x, (clear - 0.9) / 2, z + s2 * 3.6, dark); }
+    bx(0.3, 1.0, 13.2, x0 + 0.15, 0.5, (z0 + z1) / 2, '#8c4536'); bx(0.3, 1.0, 13.2, x1 - 0.15, 0.5, (z0 + z1) / 2, '#8c4536');   // brick plinths along the passage walls
+    for (const s2 of [-1, 1]) bx(0.08, clear - 1.2, 12.6, (s2 < 0 ? x0 + 0.34 : x1 - 0.34), 0.95 + (clear - 1.2) / 2, (z0 + z1) / 2, glassC);   // glass lobby walls either side
+  }
+  // ---------------------------------------------------------------- Yahentamitsi Dining Hall (2022): the dark metal roof
+  // that overhangs the glass on every side, the canopy band between the floors, and the brick entrance block
+  function yahentamitsi(rec) {
+    if (!rec) return;
+    const y0 = rec.base, H = 10.5, r = rec.rings[0], dark = '#2d3236', soffit = '#a8794e', brick = '#93432f';
+    const cx = r.reduce((a, p) => a + p[0], 0) / r.length, cz = r.reduce((a, p) => a + p[1], 0) / r.length;
+    for (let i = 0; i < r.length; i++) {
+      const [ax, az] = r[i], [bx2, bz2] = r[(i + 1) % r.length], L = Math.hypot(bx2 - ax, bz2 - az); if (L < 1.5) continue;
+      let nx = (bz2 - az) / L, nz = -(bx2 - ax) / L; const mx = (ax + bx2) / 2, mz = (az + bz2) / 2;
+      if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }   // point outward (good enough for this outline)
+      const ang = Math.atan2(bz2 - az, bx2 - ax);
+      const slab = (depth, thick, y, col, ext) => push(new THREE.BoxGeometry(L + ext, thick, depth).rotateY(-ang).translate(mx + nx * depth / 2, y0 + y, mz + nz * depth / 2), col);
+      slab(2.6, 0.9, H + 0.25, dark, 2.6);          // the roof's deep overhang, a thick dark fascia
+      slab(2.5, 0.08, H - 0.22, soffit, 2.5);       // warm wood soffit under it (the photos)
+      slab(1.5, 0.32, 4.9, dark, 1.5);              // the canopy between the floors
+    }
+    // the brick entrance block at the east end, taller, with its dark cap and a deep entrance canopy
+    push(new THREE.BoxGeometry(26.0, 12.2, 27.6).translate(-162.4, y0 + 6.1, -464.2), brick);
+    push(new THREE.BoxGeometry(26.6, 0.6, 28.2).translate(-162.4, y0 + 12.5, -464.2), dark);
+    push(new THREE.BoxGeometry(5.5, 0.6, 12).translate(-146.6, y0 + 4.4, -464.2), dark);
+    push(new THREE.BoxGeometry(0.1, 3.4, 7).translate(-149.3, y0 + 1.75, -464.2), '#36464f');   // the glass doors
+  }
   // ---------------------------------------------------------------- Edward St. John Learning & Teaching Center
   // Opened 2017, so modelled by hand from the photo and the UMD site plan (8.75 px/m):
   //   a tall brick block with a slate gable roof (its gable end to the south, white rakes, big multi-pane windows);
@@ -708,6 +745,8 @@ export function buildUMD({ data, records, heightAt }) {
   chincoteague(byName(/Chincoteague/i));
   hjp(byName(/H\.? ?J\.? Patterson/i));
   chapel(byName(/Memorial Chapel/i));
+  pyonChen(byName(/Pyon.?Chen/i));
+  yahentamitsi(byName(/Yahentamitsi/i));
   esj(byName(/Edward St\.? ?John/i));
   if (plan) { plan.extraSurfaces = plan.extraSurfaces || []; plan.extraSurfaces.push(...out.extraSurfaceFns); }
   // Per-building features seen in Google Earth (looked at, not copied): porticos on a facade facing a compass

@@ -82,34 +82,54 @@ export function createRaces({ scene, camera, player, game, npcs, umd, plan, reco
     const pb = S.pb[R.id], better = pb == null || (R.B.better === 'low' ? v < pb : v > pb);
     if (better) S.pb[R.id] = v; game.save();
     game.gain(better ? 40 : 15, better ? 'New personal best' : 'Race finished');
-    let res = null;
-    if (url) { try { res = await (await fetch(url.replace(/\/$/, '') + '/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ board: R.id, name: getName(), value: v }) })).json(); } catch {} }
-    showBoard(R.id, { v, better, res });
+    showBoard(R.id, { v, better });
   }
   // ---------------------------------------------------------------- the races menu and boards
-  async function fetchTop(id) { if (!url) return null; try { return await (await fetch(url.replace(/\/$/, '') + '/scores?board=' + id)).json(); } catch { return null; } }
+  // ---------------------------------------------------------------- the global XP leaderboard (one row per player)
+  if (!S.pid) { S.pid = (crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now()).replace(/-/g, '').slice(0, 20); game.save(); }
+  const base = () => url.replace(/\/$/, '');
+  let lastSent = -1, sentAt = 0, sending = false;
+  async function report(force) {     // tell the server our XP (at most every 15 s, and only when it changed)
+    if (!url || sending || (S.xp === lastSent && !force) || (!force && performance.now() - sentAt < 15000)) return null;
+    sending = true; sentAt = performance.now();
+    try { const r = await (await fetch(base() + '/xp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: S.pid, name: getName(), xp: S.xp }) })).json(); if (r.ok) lastSent = S.xp; return r; }
+    catch { return null; } finally { sending = false; }
+  }
+  async function fetchXP() { if (!url) return null; try { return await (await fetch(base() + '/xp?pid=' + S.pid)).json(); } catch { return null; } }
+  const esc = t => String(t).replace(/[<>&]/g, '');
+  function boardHTML(d) {
+    if (!url) return '<p class="hint">The leaderboard is offline.</p>';
+    if (!d?.top) return '<p class="hint">Leaderboard unreachable right now. Your XP is saved and will be sent later.</p>';
+    if (!d.top.length) return '<p class="hint">Nobody on the board yet. Earn some XP to take #1.</p>';
+    const meIn = d.top.some(r => r.name === getName() && d.me && r.xp === d.me.xp);
+    return `<ol class="board">${d.top.map((r, i) => `<li${d.me && r.name === d.me.name && r.xp === d.me.xp ? ' class="me"' : ''}><span>${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1 + '.'} ${esc(r.name)} <i class="hint">${game.levelName ? game.levelName(r.xp) : ''}</i></span><b>${r.xp.toLocaleString()} XP</b></li>`).join('')}</ol>` +
+      (d.me && !meIn ? `<p class="hint">You: #${d.me.rank} of ${d.total} · ${d.me.xp.toLocaleString()} XP</p>` : d.me ? `<p class="hint">${d.total} players on the board</p>` : '');
+  }
   async function showBoard(id, result) {
     game.open('races'); const B = BOARDS[id];
-    $('races-body').innerHTML = `<h3>${B.icon} ${B.title}</h3>` + (result ? `<p class="bigres">${fmt(result.v, B.unit)} ${result.better ? '<span class="pbtag">New best!</span>' : ''}${result.res?.ok ? ` · #${result.res.rank} on campus` : result.res?.error ? ` · ${result.res.error}` : ''}</p>` : '') + '<div id="boardtable" class="hint">Loading…</div>' +
-      `<div class="anki-row" style="margin-top:12px"><button class="primary" id="race-again">${result ? 'Again' : 'Start'}</button><button id="race-back">All races</button></div>`;
+    $('races-body').innerHTML = `<h3>${B.icon} ${B.title}</h3>` + (result ? `<p class="bigres">${fmt(result.v, B.unit)} ${result.better ? '<span class="pbtag">New best! +40 XP</span>' : '<span class="hint">+15 XP</span>'}</p>` : '') +
+      `<h3 style="margin-top:14px">🏆 XP leaderboard</h3><div id="boardtable" class="hint">Loading…</div>` +
+      `<div class="anki-row" style="margin-top:12px"><button class="primary" id="race-again">Again</button><button id="race-back">Back</button></div>`;
     $('race-again').onclick = () => start(id); $('race-back').onclick = menu;
-    const top = result?.res?.top ? result.res : await fetchTop(id);
-    $('boardtable').innerHTML = top?.top ? (top.top.length ? `<ol class="board">${top.top.map((r, i) => `<li${r.name === getName() ? ' class="me"' : ''}><span>${i + 1}. ${r.name.replace(/[<>&]/g, '')}</span><b>${fmt(r.value, B.unit)}</b></li>`).join('')}</ol>` : 'No times yet. Be the first.')
-      : `Your best: ${S.pb[id] != null ? fmt(S.pb[id], B.unit) : '—'}${url ? ' (leaderboard offline right now)' : ''}`;
+    const d = (await report(true)) || (await fetchXP()); if ($('boardtable')) $('boardtable').outerHTML = `<div id="boardtable">${boardHTML(d)}</div>`;
   }
-  function menu() {
+  async function menu() {
     game.open('races');
-    $('races-body').innerHTML = `<p class="hint">Global leaderboards: your name is the one on the title screen (${getName().replace(/[<>&]/g, '')}).</p><div class="racelist">` + Object.entries(BOARDS).map(([id, B]) =>
-      `<div><b>${B.icon} ${B.title}</b><span class="hint">${S.pb[id] != null ? 'Best ' + fmt(S.pb[id], B.unit) : 'Not run yet'}</span><button data-go="${id}" class="primary">${B.needs === 'gameday' ? 'How' : 'Race'}</button><button data-b="${id}">Top 10</button></div>`).join('') + '</div>';
+    $('races-body').innerHTML = `<h3>🏆 XP leaderboard</h3><p class="hint">Everyone ranked by total XP. You appear as <b>${esc(getName())}</b> (the name on the title screen).</p><div id="boardtable" class="hint">Loading…</div>` +
+      `<h3 style="margin-top:16px">🏁 Races</h3><p class="hint">A finished run pays 15 XP, a personal best 40.</p><div class="racelist">` + Object.entries(BOARDS).map(([id, B]) =>
+      `<div><b>${B.icon} ${B.title}</b><span class="hint">${S.pb[id] != null ? 'Your best ' + fmt(S.pb[id], B.unit) : 'Not run yet'}</span><button data-go="${id}" class="primary">${B.needs === 'gameday' ? 'How' : 'Race'}</button></div>`).join('') + '</div>';
     $('races-body').querySelectorAll('[data-go]').forEach(b => b.onclick = () => start(b.dataset.go));
-    $('races-body').querySelectorAll('[data-b]').forEach(b => b.onclick = () => showBoard(b.dataset.b));
+    const d = (await report(true)) || (await fetchXP()); if ($('boardtable')) $('boardtable').outerHTML = `<div id="boardtable">${boardHTML(d)}</div>`;
   }
+  setTimeout(() => report(true), 4000);
   $('btn-race').onclick = () => $('races').classList.contains('open') ? game.closeAll() : menu();
   $('races').querySelector('.close').onclick = () => game.closeAll();
   addEventListener('keydown', e => { if (e.repeat) return; if (e.code === 'KeyY' && !(document.querySelector('.modal.open') && !$('races').classList.contains('open'))) { $('races').classList.contains('open') ? game.closeAll() : menu(); } if (e.code === 'Escape' && api.active) stop(); });
 
   // ---------------------------------------------------------------- per frame
+  let repT = 0;
   function update(dt, t) {
+    repT += dt; if (repT > 20) { repT = 0; report(); }
     const R = api.active; if (!R) return;
     if (player.state.frozenRace) { player.state.speed = 0; }
     if (!R.running) return;
@@ -136,7 +156,8 @@ export function createRaces({ scene, camera, player, game, npcs, umd, plan, reco
       if (left <= 0) finish();
     }
   }
-  api.update = update; api.start = start; api.menu = menu; api.submit = async (id, v) => { S.pb[id] = BOARDS[id].better === 'low' ? Math.min(S.pb[id] ?? 1e9, v) : Math.max(S.pb[id] ?? -1, v); game.save(); if (url) { try { return await (await fetch(url.replace(/\/$/, '') + '/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ board: id, name: getName(), value: v }) })).json(); } catch {} } return null; };
+  api.update = update; api.start = start; api.menu = menu; api.submit = async (id, v) => { S.pb[id] = BOARDS[id].better === 'low' ? Math.min(S.pb[id] ?? 1e9, v) : Math.max(S.pb[id] ?? -1, v); game.save(); return report(true); };
+  api.report = report;
   api.showBoard = showBoard;
   return api;
 }

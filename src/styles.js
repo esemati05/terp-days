@@ -22,8 +22,15 @@ export const STYLES = [
   // Chincoteague Hall (photo): the portico was mapped into the footprint; one hipped block, three storeys, dormers
   [/Chincoteague/i, { lv: 3, bandFloor: 1, ring: [-199.6, 189.1, -158.1, 189.1, -158.1, 203.8, -199.6, 203.8], wings: [[-178.85, 196.45, -1, 0, 41.5, 14.7, 12.6, 4.2, 1, 0]] }],
   [/Administration Building/i, { roof: '#7bb0a1', forceRoof: [1, 4.2] }], // green copper hip roofs over every wing (Google Earth)
+  // Pyon-Chen and Johnson-Whittle (opened 2023, after the 2014 LiDAR, so no LiDAR roofs): white panel halls with tall
+  // slot windows, seven storeys. Pyon-Chen's footprint is split where the covered passage runs through it to La Plata
+  // (the floors above the passage are built in landmarks/umd.js pyonChen).
+  [/Pyon.?Chen/i, { win: 3, tex: 1, wall: '#eeeeea', flat: true, noWings: true, h: 22.5, lv: 7, rings: [[-213.2, -542.5, -213.2, -540.9, -239.7, -540.8, -239.6, -524.9, -241.2, -524.9, -241.1, -518.1, -242.7, -518.1, -242.7, -513, -247.9, -513, -247.9, -514.2, -253.8, -514.2, -253.9, -547.3, -253, -547.3, -253, -554.8, -248.9, -554.8, -248.9, -555.5, -213, -555.6], [-176, -554.8, -171.4, -554.8, -170.7, -510.4, -176.7, -510.4, -176.7, -509.1, -181.8, -509.1, -181.8, -514.4, -183.4, -514.4, -183.4, -521.2, -185.2, -521.2, -185.2, -541, -193.3, -540.9, -193.3, -555.6, -176, -555.7]] }],
+  [/Johnson.?Whittle/i, { win: 3, tex: 1, wall: '#eeeeea', flat: true, noWings: true, h: 22.5, lv: 7 }],
+  // Yahentamitsi (2022): a two-storey glass pavilion under a big dark overhanging roof (roof and brick entrance block in umd.js)
+  [/Yahentamitsi/i, { win: 2, tex: 1, wall: '#3a3f45', flat: true, noWings: true, h: 10.5, lv: 2 }],
   [/Iribe|Brendan/i, { win: 2, tex: 1, wall: '#d7dadc', flat: true, noWings: true }], // photos: glass curtain walls with white metal bands
-  [/Physical Sciences|A\. James Clark Hall|Edward St|Pyon-Chen|Johnson-Whittle|Yahentamitsi/i, { win: 1, flat: true, noWings: true }],
+  [/Physical Sciences|A\. James Clark Hall|Edward St/i, { win: 1, flat: true, noWings: true }],
   [/Garage|Parking/i, { tex: 1, wall: '#b7ada0', flat: true, win: 1 }],
   [/Xfinity Center/i, { tex: 0, wall: '#9a5a44', win: 1 }],  // brick and glass arena; roof massing from the LiDAR
   [/Stadium|Field House/i, { tex: 1, wall: '#c7bfb3', flat: true, win: 1 }],

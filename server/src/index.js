@@ -2,6 +2,8 @@
 //   GET  /ws?room=campus          -> WebSocket; up to 40 players a room, then campus-2, campus-3 ...
 //   GET  /scores?board=lime-mall  -> top 10 for a board
 //   POST /scores {board, name, value, run}  -> submit a time / score (checked for sanity)
+//   GET  /xp?pid=...              -> the XP leaderboard: top 10, plus this player's rank
+//   POST /xp {pid, name, xp}      -> report a player's XP (one row per player; jumps that are too big are refused)
 //   GET  /online                  -> players online in each room
 // No free-text chat: players can only send preset emotes, and names are filtered.
 import { DurableObject } from 'cloudflare:workers';
@@ -37,6 +39,11 @@ export default {
       let body; try { body = await req.json(); } catch { return json(req, { error: 'bad json' }, 400); }
       const ip = req.headers.get('CF-Connecting-IP') || '?';
       return json(req, await boards.submit(body, ip));
+    }
+    if (url.pathname === '/xp' && req.method === 'GET') return json(req, await boards.xpTop(url.searchParams.get('pid') || ''));
+    if (url.pathname === '/xp' && req.method === 'POST') {
+      let body; try { body = await req.json(); } catch { return json(req, { error: 'bad json' }, 400); }
+      return json(req, await boards.xpSubmit(body));
     }
     if (url.pathname === '/online') return json(req, await boards.online());
     return json(req, { ok: true, game: 'Terp Days' });
@@ -103,6 +110,8 @@ export class Boards extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS scores (board TEXT, name TEXT, value REAL, at INTEGER)');
       this.ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS sb ON scores(board, value)');
+      this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS xp (pid TEXT PRIMARY KEY, name TEXT, xp INTEGER, at INTEGER)');
+      this.ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS xpv ON xp(xp)');
     });
     this.counts = {}; this.recent = new Map();
   }
@@ -122,6 +131,26 @@ export class Boards extends DurableObject {
     this.ctx.storage.sql.exec(`DELETE FROM scores WHERE board = ? AND rowid NOT IN (SELECT rowid FROM scores WHERE board = ? ORDER BY value ${B.better === 'low' ? 'ASC' : 'DESC'} LIMIT 50)`, body.board, body.board);
     const rank = this.ctx.storage.sql.exec(`SELECT COUNT(*) AS n FROM scores WHERE board = ? AND value ${B.better === 'low' ? '<' : '>'} ?`, body.board, value).one().n + 1;
     return { ok: true, rank, ...(await this.top(body.board)) };
+  }
+  // XP: one row per player id. A new player may start with up to 6000 XP (progress from before the board existed);
+  // after that XP can only rise about as fast as the game hands it out. Not cheat-proof, just sanity.
+  async xpTop(pid) {
+    const top = this.ctx.storage.sql.exec('SELECT name, xp, at FROM xp ORDER BY xp DESC LIMIT 10').toArray();
+    const total = this.ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM xp').one().n;
+    let me = null;
+    if (pid) { const r = this.ctx.storage.sql.exec('SELECT name, xp FROM xp WHERE pid = ?', String(pid).slice(0, 40)).toArray()[0]; if (r) me = { ...r, rank: this.ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM xp WHERE xp > ?', r.xp).one().n + 1 }; }
+    return { top, total, me };
+  }
+  async xpSubmit(body) {
+    const pid = String(body?.pid || '').replace(/[^a-z0-9-]/gi, '').slice(0, 40), xp = Math.floor(Number(body?.xp));
+    if (pid.length < 8 || !Number.isFinite(xp) || xp < 0 || xp > 5e6) return { ok: false, error: 'bad report' };
+    const now = Date.now(), last = this.recent.get('xp' + pid) || 0; if (now - last < 8000) return { ok: false, error: 'slow down' }; this.recent.set('xp' + pid, now);
+    const prev = this.ctx.storage.sql.exec('SELECT xp, at FROM xp WHERE pid = ?', pid).toArray()[0];
+    const cap = prev ? prev.xp + 400 + (now - prev.at) / 60000 * 250 : 6000;
+    if (xp > cap) return { ok: false, error: 'that is more XP than the game hands out' };
+    const name = cleanName(body.name);
+    this.ctx.storage.sql.exec('INSERT INTO xp VALUES (?, ?, ?, ?) ON CONFLICT(pid) DO UPDATE SET name = excluded.name, xp = MAX(xp.xp, excluded.xp), at = excluded.at', pid, name, xp, now);
+    return { ok: true, ...(await this.xpTop(pid)) };
   }
   async setCount(room, n) { this.counts[room] = n; if (!n && room !== 'campus') delete this.counts[room]; }
   async pickRoom() { for (let i = 1; i < 50; i++) { const r = i === 1 ? 'campus' : 'campus-' + i; if ((this.counts[r] || 0) < 36) return r; } return 'campus'; }

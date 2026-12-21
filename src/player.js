@@ -307,7 +307,7 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
       // fly where the camera looks (level when the camera is at its usual tilt); Space climbs, Q dives
       const p2 = st.camPitch + 0.18, cp = Math.cos(p2);
       fwd3.set(-Math.sin(st.camYaw) * cp, Math.sin(p2), -Math.cos(st.camYaw) * cp);   // look up to climb, down to dive
-      const spd = st.soar ? SOAR : FLY, climb = (keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0) + (input.up || 0);
+      const spd = (st.soar ? SOAR : FLY) * (st.flyMult || 1), climb = (keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0) + (input.up || 0);
       const tx = (fwd3.x * my + right.x * mx) * spd, tz = (fwd3.z * my + right.z * mx) * spd, ty = fwd3.y * my * spd + climb * (st.soar ? 14 : 8);
       const k = Math.min(1, dt * (st.soar ? 1.8 : 2.4));
       vel.x += (tx - vel.x) * k; vel.z += (tz - vel.z) * k; vel.y += (ty - vel.y) * k;
@@ -322,7 +322,7 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
       if (mag > 0.05) { const want = Math.atan2(-move.x, -move.z); st.yaw += Math.atan2(Math.sin(want - st.yaw), Math.cos(want - st.yaw)) * Math.min(1, dt * 4); }
       pos.x += -Math.sin(st.yaw) * st.speed * dt; pos.z += -Math.cos(st.yaw) * st.speed * dt;
     } else if (mag > 0.05) {
-      move.normalize().multiplyScalar((st.sprint ? SPRINT : WALK) * (st.caffeinated ? 1.2 : 1) * mag * dt);
+      move.normalize().multiplyScalar((st.sprint ? SPRINT : WALK) * (st.caffeinated ? 1.2 : 1) * (st.walkMult || 1) * mag * dt);
       pos.add(move);
       const want = Math.atan2(-move.x, -move.z);
       st.yaw += Math.atan2(Math.sin(want - st.yaw), Math.cos(want - st.yaw)) * Math.min(1, dt * 12);

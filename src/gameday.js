@@ -260,6 +260,7 @@ export function createGameDay({ scene, data, player, game, records, heightAt, da
   for (let i = 0; i < FN; i++) fPos[i * 3 + 1] = -9999;
   let fNext = 0; const rockets = [];
   const PAL = [['#ff1a3c', '#ff1a3c'], ['#ffd200', '#ffd200'], ['#ff1a3c', '#ffd200'], ['#ffffff', '#3aa0ff'], ['#ff7a1a', '#ffd200'], ['#ff3ad4', '#9a4dff'], ['#3aff7a', '#ffffff']];
+  function launchAt(x, z, y0 = heightAt(x, z), big = Math.random() < 0.35) { rockets.push({ x, z, y: y0 + 3, vy: 44 + rng() * 12, top: y0 + 55 + rng() * 35, big, pal: PAL[Math.floor(rng() * PAL.length)] }); }
   function launch(big = false) {
     const [s, t] = [(rng() - 0.5) * 90, (rng() - 0.5) * 60], [x, z] = W(s, t);
     rockets.push({ x, z, y: Y0 + 5, vy: 48 + rng() * 14, top: Y0 + 70 + rng() * 45, big, pal: PAL[Math.floor(rng() * PAL.length)] });
@@ -324,7 +325,7 @@ export function createGameDay({ scene, data, player, game, records, heightAt, da
   async function ftDone() {
     FT.msg = `Final: ${FT.made} / 10`; drawFT(); const S = game.state; if (FT.made >= (S.ftBest ?? -1) + 1 || FT.made >= 7) game.gain(FT.made >= 8 ? 25 : 10, `Free throws: ${FT.made}/10`);
     S.ftBest = Math.max(S.ftBest ?? 0, FT.made); game.save();
-    setTimeout(async () => { FT.on = false; game.closeAll(); const res = await races.submit('freethrow', FT.made); races.menu?.(); game.toast(res?.rank ? `🏀 ${FT.made}/10, #${res.rank} on the global board!` : `🏀 ${FT.made}/10 free throws`); }, 1400);
+    setTimeout(async () => { FT.on = false; game.closeAll(); await races.submit('freethrow', FT.made); game.toast(`🏀 ${FT.made}/10 free throws. Best ${game.state.ftBest}/10`); }, 1400);
   }
   $('ftcanvas')?.addEventListener('pointerdown', e => { e.preventDefault(); ftShoot(); });
   addEventListener('keydown', e => { if (FT.on && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); e.stopPropagation(); ftShoot(); } }, true);
@@ -378,5 +379,5 @@ export function createGameDay({ scene, data, player, game, records, heightAt, da
     fGeo.attributes.position.needsUpdate = true; fGeo.attributes.color.needsUpdate = true;
     ftUpdate(dt);
   }
-  return { update, launch, touchdown, freeThrows, center: C, ftDoor, G, fans: chosen.length, tailgates: tail.length, routes: routes.length };
+  return { update, launch, launchAt, touchdown, freeThrows, center: C, ftDoor, G, fans: chosen.length, tailgates: tail.length, routes: routes.length };
 }
