@@ -56,9 +56,10 @@ function prototypes() {
 const FALLS = [null, ['#c8452c', '#d9682a', '#b8322a', '#e08a2e', '#cf5a2a'], ['#8e2a2e', '#a8323a', '#7a2a3a', '#b5392c'], ['#9a5a2a', '#a8692e', '#7f4a26', '#b07a3a', '#6f7438'],
   ['#b8953e', '#a8873a', '#c2a24a', '#8f8a3a'], ['#d9b23a', '#e0c04a', '#c9a032', '#d0a838'], ['#e8c83a', '#f0d24a', '#e2bc30'], ['#c2762e', '#b0652a', '#c98a3a']].map(a => a && a.map(c => new THREE.Color(c)));
 
-export function buildTrees(data, heightAt, buildings, ground, extra = [], fixed = []) {
+export function buildTrees(data, heightAt, buildings, ground, extra = [], fixed = [], clearRects = []) {
   const r = rng(42), pts = [], real = data.trees2 || null;
-  const inBuilding = (x, z) => buildings.grid.at(x, z).some(b => inside(b.rings, x, z));
+  // clearRects: rectangles kept free of trees (plazas and courts modelled by hand), [x0, z0, x1, z1]
+  const inBuilding = (x, z) => clearRects.some(c => x > c[0] && x < c[2] && z > c[1] && z < c[3]) || buildings.grid.at(x, z).some(b => inside(b.rings, x, z));
   const free = (x, z) => !ground.blocked(x, z) && ![[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].some(([a, b]) => inBuilding(x + a, z + b));
   for (let i = 0; i < data.trees.length; i += 2) if (!inBuilding(data.trees[i], data.trees[i + 1])) pts.push([data.trees[i], data.trees[i + 1], r() < 0.08 ? 1 : 0]);
 

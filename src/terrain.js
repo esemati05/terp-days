@@ -29,7 +29,7 @@ export function makeHeightField(t) {
   };
   // Level the ground round each building to its pad height, blending back to the natural slope over `margin` metres,
   // so no building looks half-buried in a hill (the downhill side keeps its stone foundation).
-  function grade(records, margin = 10, flat = 5) {   // full levelling within `flat` m of the walls, then a blend
+  function grade(records, margin = 7, flat = 2) {   // full levelling within `flat` m of the walls, then a blend
     const wgt = new Float32Array(corr.length);
     const segDist = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2)); return Math.hypot(px - ax - dx * t, pz - az - dz * t); };
     const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
@@ -43,7 +43,7 @@ export function makeHeightField(t) {
         let d = 0; if (!inRing(r, X, Z)) { d = 1e9; for (let k = 0; k < r.length; k++) d = Math.min(d, segDist(X, Z, ...r[k], ...r[(k + 1) % r.length])); }
         d = Math.max(0, d - flat); if (d > margin) continue;
         const t = d / margin, w = 1 - t * t * (3 - 2 * t), k = j * (sx + 1) + i;
-        const g = grid(X, Z), diff = b.base - g; if (Math.abs(diff) < 0.15 || Math.abs(diff) > 14) continue;
+        const g = grid(X, Z), diff = b.base - g; if (Math.abs(diff) < 0.15 || Math.abs(diff) > 2.5) continue;   // small bumps only: real slopes stay, the facades follow them
         if (w < wgt[k] - 0.02) continue;
         if (Math.abs(w - wgt[k]) <= 0.02 && diff * w >= corr[k]) continue;   // two pads meet: cut to the lower one, never bury a wall
         wgt[k] = w; corr[k] = diff * w; n++;

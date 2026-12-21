@@ -59,15 +59,29 @@ function inset(r, d) {
 }
 
 // Walls of one ring from y0 to y1. Window bays are centred on each wall, so corners never cut a window in half.
+// Walls are cut into pieces of at most ~8 m. On a slope each piece shifts its facade grid by whole floors so the
+// first row of windows starts at the ground there: the uphill side shows fewer storeys, the downhill side an extra
+// one, as hillside buildings really do, and no window is ever half sunk in the lawn. (groundAt is set per build.)
+let groundAt = null;
 function walls(B, r, y0, y1, base, top, col, kind, style) {
-  const bay = style[2];
+  const bay = style[2], fh = style[0] || 3.8;
   for (let i = 0; i < r.length; i++) {
     const a = r[i], b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (L < 0.05) continue;
     const count = Math.max(0, Math.floor((L - 1) / bay)), o = (L - count * bay) / 2, st = [style[0], style[1], bay, count * bay];
-    const v0 = y0 - base, v1 = y1 - base;
-    B.quad([[a[0], y0, a[1]], [-o, v0]], [[b[0], y0, b[1]], [L - o, v0]], [[b[0], y1, b[1]], [L - o, v1]], [[a[0], y1, a[1]], [-o, v1]],
-      outward(a, b), col, [top, kind], st);
+    const n = kind === 1 && groundAt ? Math.max(1, Math.ceil(L / 8)) : 1, out = outward(a, b);
+    for (let k = 0; k < n; k++) {
+      const f0 = k / n, f1 = (k + 1) / n, p0 = [a[0] + (b[0] - a[0]) * f0, a[1] + (b[1] - a[1]) * f0], p1 = [a[0] + (b[0] - a[0]) * f1, a[1] + (b[1] - a[1]) * f1];
+      let sh = 0;
+      if (n > 1 || (kind === 1 && groundAt)) {
+        const g = Math.max(groundAt(...p0), groundAt(...p1), groundAt((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2));
+        sh = Math.ceil((g - base - 0.35) / fh) * fh;            // whole floors: rows stay aligned round the building
+        if (sh > 0 && base + sh > y1 - 1) sh = 0;               // a wall that is all below grade: leave it
+      }
+      const v0 = y0 - base - sh, v1 = y1 - base - sh;
+      B.quad([[p0[0], y0, p0[1]], [L * f0 - o, v0]], [[p1[0], y0, p1[1]], [L * f1 - o, v0]], [[p1[0], y1, p1[1]], [L * f1 - o, v1]], [[p0[0], y1, p0[1]], [L * f0 - o, v1]],
+        out, col, [top - sh, kind], st);
+    }
   }
 }
 
@@ -137,7 +151,7 @@ function mansardRoof(B, box, eave, rise, ins, col) {
 
 export function buildBuildings(data, heightAt, skip = new Set()) {
   const chunks = new Map(), grid = new Grid(16), records = [];
-  let extruded = 0;
+  let extruded = 0; groundAt = heightAt;
   const wallBase = new THREE.Color(palette.wall), hsl = {};
   wallBase.getHSL(hsl);
   for (const b0 of data.buildings) {

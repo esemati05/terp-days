@@ -223,7 +223,7 @@ export function createInteriors({ scene, player, game, records, heightAt, food, 
     if (!best) return null; const L = Math.hypot(best.nx, best.nz) || 1; let nx = best.nx / L, nz = best.nz / L;
     if ((rx - best.x) * nx + (rz - best.z) * nz < 0) { nx = -nx; nz = -nz; } return { x: best.x + nx * 1.6, z: best.z + nz * 1.6, nx, nz };
   };
-  const DOORS = [['mck', /McKeldin/i, [-150, 115]], ['stamp', /Stamp Student Union/i, [-150, -60]], ['esj', /Edward St\.? ?John/i, [81, 26]], ['yahen', /Yahentamitsi/i, [-135, -464]], ['scd', /South Campus Dining/i, [-103, 392]]];
+  const DOORS = [['mck', /McKeldin/i, [-150, 115]], ['stamp', /Stamp Student Union/i, [-150, -60]], ['esj', /Edward St\.? ?John/i, [25, -4]], ['yahen', /Yahentamitsi/i, [-135, -464]], ['scd', /South Campus Dining/i, [-103, 392]]];
   const doors = [];
   const matTex = label('ENTER', { w: 256, h: 96, bg: '#e21833', fg: '#ffd200', font: 'bold 60px system-ui' });
   for (const [id, re, ref] of DOORS) {

@@ -105,7 +105,7 @@ async function main() {
   for (const t of umd.texts || []) { t.layers.set(1); scene.add(t); }
 
   bar(0.8, 'Turning the leaves orange…'); await tick();
-  const trees = buildTrees(data, heightAt, buildings, ground, mallTrees(data, plan), umd.trees || []);
+  const trees = buildTrees(data, heightAt, buildings, ground, mallTrees(data, plan), umd.trees || [], umd.clear || []);
   buildings.treePoints = trees.points;
   const sky = buildSky();
   const leaves = createLeaves(mobile ? 140 : 260);
