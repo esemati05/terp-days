@@ -461,6 +461,43 @@ export function buildUMD({ data, records, heightAt }) {
     for (const z of [1.9, -25.6]) { bx(1.3, 6.2, 2.6, -58.3, 14.0 + 3.1, z, '#7d3f2f'); bx(1.5, 0.3, 2.8, -58.3, 14.0 + 6.3, z, '#5e3226'); }
   }
 
+
+  // ---------------------------------------------------------------- Memorial Chapel (1952): Georgian brick, a white
+  // portico at the east front and the tall white steeple (square stage, two octagonal lanterns, a slender spire)
+  function chapel(rec) {
+    if (!rec) return;
+    const y0 = rec.base, zc = 313.4, xf = 172.2;                                  // the east face and the axis
+    const bx = (w, h, d, x, y, z, col) => push(new THREE.BoxGeometry(w, h, d).translate(x, y0 + y, z), col);
+    const brick = '#8c4232', slate = '#4f5359', W = 13.4, colH = 8.6;
+    // portico: steps, four columns, entablature and a pediment
+    for (let k = 0; k < 4; k++) bx(1.0, 0.18 * (4 - k), W + 2, xf + 4.8 - k * 0.5, 0.09 * (4 - k), zc, step);
+    bx(4.8, 0.72, W + 0.6, xf + 2.4, 0.36, zc, step);
+    for (let k = 0; k < 4; k++) { const z = zc - W / 2 + 1.0 + k * (W - 2) / 3, x = xf + 4.0;
+      push(new THREE.CylinderGeometry(0.36, 0.44, colH, 14).translate(x, y0 + 0.72 + colH / 2, z), white);
+      bx(1.0, 0.3, 1.0, x, 0.72 + 0.15, z, white); bx(1.0, 0.36, 1.0, x, 0.72 + colH - 0.18, z, white); }
+    bx(5.2, 1.1, W + 0.8, xf + 2.5, 0.72 + colH + 0.55, zc, white);
+    const ped = new THREE.BufferGeometry(), py = y0 + 0.72 + colH + 1.1, ph = 3.1, x0 = xf - 0.2, x1 = xf + 5.1, za = zc - W / 2 - 0.4, zb = zc + W / 2 + 0.4;
+    ped.setAttribute('position', new THREE.Float32BufferAttribute([
+      x1, py, za, x1, py, zb, x1, py + ph, zc,   x0, py, zb, x0, py, za, x0, py + ph, zc,
+      x0, py, za, x1, py, za, x1, py + ph, zc,   x0, py, za, x1, py + ph, zc, x0, py + ph, zc,
+      x1, py, zb, x0, py, zb, x0, py + ph, zc,   x1, py, zb, x0, py + ph, zc, x1, py + ph, zc], 3)); ped.computeVertexNormals(); push(ped, white);
+    bx(0.3, 2.6, 2.4, xf + 0.15, 0.72 + 1.3, zc, '#3b3631'); bx(0.32, 0.5, 3.0, xf + 0.17, 0.72 + 2.85, zc, white);   // the doors
+    // steeple, rising from the ridge near the front
+    const sx = 163.5, base = 11.0 + 5.5 - 0.6;
+    bx(6.2, 3.2, 6.2, sx, base + 1.6, zc, brick); bx(6.6, 0.4, 6.6, sx, base + 3.3, zc, white);
+    bx(5.4, 4.6, 5.4, sx, base + 5.8, zc, white);                                     // the square belfry stage
+    for (const [dx, dz, w, d] of [[2.72, 0, 0.1, 1.6], [-2.72, 0, 0.1, 1.6], [0, 2.72, 1.6, 0.1], [0, -2.72, 1.6, 0.1]]) bx(w, 2.8, d, sx + dx, base + 5.6, zc + dz, '#2d3033');   // louvred arches
+    push(new THREE.CylinderGeometry(3.1, 3.1, 0.5, 4, 1).rotateY(Math.PI / 4).translate(sx, y0 + base + 8.35, zc), white);
+    push(new THREE.CylinderGeometry(2.3, 2.5, 3.6, 8).rotateY(Math.PI / 8).translate(sx, y0 + base + 10.4, zc), white);  // first octagonal lantern
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2 + Math.PI / 8; push(new THREE.CylinderGeometry(0.14, 0.14, 3.0, 6).translate(sx + Math.cos(a) * 2.55, y0 + base + 10.3, zc + Math.sin(a) * 2.55), white); }
+    push(new THREE.CylinderGeometry(2.0, 2.7, 0.5, 8).rotateY(Math.PI / 8).translate(sx, y0 + base + 12.45, zc), white);
+    push(new THREE.CylinderGeometry(1.5, 1.7, 2.6, 8).rotateY(Math.PI / 8).translate(sx, y0 + base + 14.0, zc), white);   // second lantern
+    push(new THREE.CylinderGeometry(1.6, 1.9, 0.4, 8).rotateY(Math.PI / 8).translate(sx, y0 + base + 15.5, zc), white);
+    push(new THREE.ConeGeometry(1.45, 10.5, 8).rotateY(Math.PI / 8).translate(sx, y0 + base + 15.7 + 5.25, zc), white);   // spire
+    push(new THREE.SphereGeometry(0.3, 8, 6).translate(sx, y0 + base + 26.2, zc), '#d4b24a');
+    bx(0.08, 1.6, 0.08, sx, base + 27.0, zc, '#d4b24a');
+    for (const s2 of [-1, 1]) lamp(xf + 8, zc + s2 * 9);
+  }
   // ---------------------------------------------------------------- Edward St. John Learning & Teaching Center
   // Opened 2017, so modelled by hand from the photo and the UMD site plan (8.75 px/m):
   //   a tall brick block with a slate gable roof (its gable end to the south, white rakes, big multi-pane windows);
@@ -670,6 +707,7 @@ export function buildUMD({ data, records, heightAt }) {
   out.trees = out.trees || []; out.extraSurfaceFns = [];
   chincoteague(byName(/Chincoteague/i));
   hjp(byName(/H\.? ?J\.? Patterson/i));
+  chapel(byName(/Memorial Chapel/i));
   esj(byName(/Edward St\.? ?John/i));
   if (plan) { plan.extraSurfaces = plan.extraSurfaces || []; plan.extraSurfaces.push(...out.extraSurfaceFns); }
   // Per-building features seen in Google Earth (looked at, not copied): porticos on a facade facing a compass

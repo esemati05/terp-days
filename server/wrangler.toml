@@ -1,0 +1,17 @@
+# Terp Days multiplayer + leaderboards: one Cloudflare Worker with a Durable Object per room.
+# Deploy:  npx wrangler login   then   npx wrangler deploy
+name = "terp-days"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "BOARDS"
+class_name = "Boards"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Boards"]

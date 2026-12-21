@@ -171,7 +171,7 @@ export function buildBuildings(data, heightAt, skip = new Set()) {
     B.win = [sty.win ?? 0, sty.tex ?? 0, 0, 0]; // z, w: stone base height and white band height, set below once floors are known
     // facade grammar: floor height from levels, window size and rhythm varied per building
     const hFl = eaveMin ?? b.h, small = SMALL.has(b.kind), fh = b.lv ? Math.min(5, Math.max(2.8, (hFl - 1.5) / b.lv)) : small ? 2.9 : 3.8;
-    const modern = sty.win === 1;
+    const modern = sty.win >= 1;
     const ww = modern ? 2.4 + hash(b.id + 'w') * 1.2 : small ? 1.0 : 1.05 + hash(b.id + 'w') * 0.3;
     const style = [fh, ww, modern ? ww + 0.25 : ww + (small ? 1.8 : 1.5 + hash(b.id + 'b') * 0.9), 0];
     if (sty.stoneFloors) B.win[2] = sty.stoneFloors * fh - 0.1;      // a cream stone ground storey
@@ -307,6 +307,18 @@ function buildingMaterial() {
               near = mix(mix(col, uTrim, clamp(frame + sill, 0.0, 1.0)), g, glass);
               near = mix(near, mix(col, uTrim, 0.5), lint * 0.7);
               far = mix(col, mix(uGlass, uTrim, 0.25), on * ww * wh / (bay * fh) * 0.9);
+            } else if (wtype > 1.5) {
+              // curtain wall (Iribe): floor-to-floor glass, a slim spandrel band at each slab, pale vertical fins
+              float band = 1.0 - smoothstep(0.55 - fw, 0.55 + fw, fy);
+              float fin = 1.0 - smoothstep(0.0, 0.05 + fw * 2.0, abs(fract(u / 1.6 + 0.5) - 0.5) * 1.6);
+              float glass = on * (1.0 - band);
+              vec3 g = mix(uGlass * vec3(0.9, 1.0, 1.15), uSkyMid, 0.55 * pow(1.0 - abs(dot(n, normalize(cameraPosition - vWorld))), 1.3));
+              g *= 0.9 + 0.2 * h21(vec2(floor(u / 1.6), fl));
+              g = mix(g, col, fin * detail * 0.85);
+              float litW = step(0.3, h21(vec2(floor(u / 3.2) * 1.3 + 2.7, fl * 3.1 + vWorld.z * 0.011)));
+              glow = glass * (1.0 - fin) * litW; glowFar = on * 0.7;
+              near = mix(col, g, glass);
+              far = mix(col, g, on * 0.82);
             } else {
               // modern: wide glazing with thin dark mullions
               float wh = fh * 0.72, wy = fy - fh * 0.16 - wh * 0.5;

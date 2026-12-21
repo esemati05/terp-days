@@ -23,6 +23,12 @@ import { U } from './look.js';
 import { createClock } from './daytime.js';
 import { createExtras } from './extras.js';
 import { createPerks } from './perks.js';
+import { createNet } from './net.js';
+import { createRaces } from './races.js';
+import { createFood } from './food.js';
+import { createInteriors } from './interiors.js';
+import { createGameDay } from './gameday.js';
+import { NET_URL } from './netconfig.js';
 import { toPts, inside, area } from './geom.js';
 
 const $ = id => document.getElementById(id);
@@ -68,13 +74,22 @@ async function main() {
   // UMD Facilities Management's campus GIS: exact paving, building outlines and the tree inventory (where it maps)
   const gis = name === 'umd' ? await fetch('data/umdgis.json').then(r => r.ok ? r.json() : null).catch(() => null) : null;
   const G = applyUMDGIS(data, gis);
+  // LiDAR heights and roof wings for buildings the first bake missed (tools/extra_bake.py)
+  const extra = name === 'umd' ? await fetch('data/umdextra.json').then(r => r.ok ? r.json() : null).catch(() => null) : null;
+  if (extra) for (const b of data.buildings) {
+    const e = extra[b.id]; if (!e) continue;
+    if (String(b.id).startsWith('umd') || !b.h) { b.h = e.h; b.lv = Math.max(1, Math.round((e.h - 1.5) / 3.7)); }
+    if (e.wings && !(b.wings && b.wings.length)) b.wings = e.wings;
+  }
   data.gis = gis;
   if (G) { data.treesUMD = G.trees; const t = []; for (let i = 0; i < G.trees.length; i += 6) if (G.trees[i + 2] < 4) t.push(G.trees[i], G.trees[i + 1]); data.trees = t; window.__gis = G; }
   const buildings = buildBuildings(data, heightAt, new Set(Object.keys(LANDMARKS)));
   planTerrace(plan, buildings.records.find(r => r.id === plan?.mckId), heightAt);
   straightenMallWalks(data, plan);
   groundAreas(data, plan); terraceAreas(data, plan); forecourts(data, buildings.records);
-  const walkAt = surface(plan, heightAt); // the walkable surface: terrain plus raised walks and terraces
+  const walkOut = surface(plan, heightAt); // the walkable surface: terrain plus raised walks and terraces
+  let indoorFloor = null; // set once the interiors exist: inside a building the room's floor replaces the terrain
+  const walkAt = (x, z) => indoorFloor?.(x, z) ?? walkOut(x, z);
 
   bar(0.6, 'Laying the brick paths…'); await tick();
   const ground = paintGround(data, field, renderer);
@@ -121,6 +136,17 @@ async function main() {
   scene.add(player.carGroup);
   const extras = createExtras({ scene, camera, canvas, renderNow: () => renderer.render(scene, camera), player, game, npcs, umd, emotes, day, leaves, mobile });
   const perks = createPerks({ player, game, npcs, emotes, camera, debug: { allPerks: qs.has('allperks') } });
+  // your name on campus (title screen), remembered; multiplayer if a server is configured
+  const nameEl = $('pname'); try { nameEl.value = localStorage.getItem('terpdays.name') || ''; } catch {}
+  const getName = () => (nameEl.value || '').trim() || 'Terp';
+  nameEl.addEventListener('change', () => { try { localStorage.setItem('terpdays.name', nameEl.value.trim()); } catch {} net.rename?.(); });
+  nameEl.addEventListener('keydown', e => e.stopPropagation());
+  const net = createNet({ scene, player, game, emotes, url: qs.get('net') || NET_URL, getName });
+  const races = createRaces({ scene, camera, player, game, npcs, umd, plan, records: buildings.records, heightAt, url: qs.get('net') || NET_URL, getName, perks });
+  const food = createFood({ player, game, records: buildings.records, emotes });
+  const interiors = createInteriors({ scene, player, game, records: buildings.records, heightAt: walkOut, food, avatar: player.avatar, mobile });
+  indoorFloor = interiors.floorAt;
+  const gameday = createGameDay({ scene, data, player, game, records: buildings.records, heightAt: walkOut, day, races, mobile, food });
   installTouch(canvas);
 
   const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
@@ -150,7 +176,7 @@ async function main() {
       camera.position.set(orbit.x + Math.sin(a) * r, orbit.y + 12 + Math.sin(clock * 0.1) * 3, orbit.z + Math.cos(a) * r);
       camera.lookAt(orbit);
     }
-    extras.update(dt); perks.update(dt);
+    extras.update(dt); perks.update(dt); net.update(dt, clock); races.update(dt, clock); if (!titleOn) food.update(dt); interiors.update(dt, clock); gameday.update(dt, clock); if (interiors.inside) day.rain.visible = false;
     const fc = extras.photoCam() || window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     sky.update(camera.position); trees.update(camera.position);
@@ -167,7 +193,7 @@ async function main() {
   };
   const info = { name, buildings: buildings.stats, landmarks: { ...landmarks.stats, umdTriangles: umd.triangles, found: Object.fromEntries(Object.entries(umd.place).map(([k, v]) => [k, v?.name || (Array.isArray(v) ? v.map(Math.round) : null)])) }, trees: trees.stats, testudo: [T.x, T.z].map(Math.round), spawn: spawn.map(Math.round) };
   installDebug({ renderer, frame, player, heightAt, info });
-  window.toolkit.game = game; window.toolkit.day = day; window.toolkit.extras = extras; window.toolkit.perks = perks; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
+  window.toolkit.game = game; window.toolkit.day = day; window.toolkit.extras = extras; window.toolkit.perks = perks; window.toolkit.net = net; window.toolkit.races = races; window.toolkit.food = food; window.toolkit.interiors = interiors; window.toolkit.gameday = gameday; window.toolkit.buildings = buildings; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
   window.toolkit.start = () => startPlay();
   // Match a Google Earth web camera (…/@lat,lon,alt a,dist d,fov y,heading h,tilt t) for side-by-side comparisons.
   window.toolkit.earth = (lat, lon, dist, heading, tilt, fovY = 35, lift = 0) => {

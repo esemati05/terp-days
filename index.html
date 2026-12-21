@@ -138,7 +138,7 @@
   body.touch #prompt { bottom: 172px; }
   body.touch #minimap { width: 110px; height: 110px; }
   body.touch #hud-level { min-width: 150px; padding: 8px 12px; }
-  body.touch #place { top: 104px; left: 14px; transform: none; font-size: 13px; }
+  body.touch #place { top: 124px; left: 14px; transform: none; font-size: 13px; }
   body.touch #toasts { top: 172px; font-size: 13px; }
   body.touch #buttons small { display: none; }
   /* phones: the button bar wraps into a grid on the right, above the jump/run buttons' column, never off-screen */
@@ -197,13 +197,44 @@
   .anki-row button { border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; cursor: pointer; background: rgb(59 42 32 / .1); }
   .anki-row button.primary { background: var(--red); color: #fff; }
   #journal-perks div.locked { opacity: .45; }
+
+  /* multiplayer */
+  #netchip { top: 14px; right: 318px; padding: 6px 12px; border-radius: 999px; background: rgb(30 20 12 / .55); color: var(--paper); font-size: 13px; }
+  body.touch #netchip { top: 172px; right: 14px; font-size: 12px; }
+  #emotewheel { right: 14px; bottom: 82px; display: none; gap: 6px; padding: 8px; border-radius: 999px; background: rgb(244 234 213 / .95); box-shadow: 0 6px 22px rgb(40 20 10 / .3); }
+  #emotewheel.show { display: flex; } #emotewheel button { border: 0; background: transparent; font-size: 26px; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; } #emotewheel button:hover { background: rgb(59 42 32 / .1); }
+  body.touch #emotewheel { bottom: 340px; flex-wrap: wrap; width: 210px; border-radius: 20px; }
+  .namebox { margin: 18px auto 6px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; opacity: .9; }
+  .namebox input { font: inherit; font-size: 18px; text-align: center; padding: 8px 14px; border-radius: 999px; border: 1px solid rgb(59 42 32 / .3); background: rgb(255 253 246 / .9); width: 220px; }
+
+  /* races */
+  #racehud { position: fixed; top: 112px; left: 50%; transform: translateX(-50%); z-index: 12; text-align: center; color: #fffaf0; text-shadow: 0 2px 10px rgb(0 0 0 / .55); pointer-events: none; }
+  #racename { font-style: italic; font-size: 14px; } #racetime { font-size: 40px; font-variant-numeric: tabular-nums; line-height: 1.1; } #racecp, #racebest { font-size: 14px; opacity: .9; }
+  #racearrow { position: fixed; top: 214px; left: 50%; z-index: 12; font-size: 34px; color: #ffd447; text-shadow: 0 0 12px rgb(255 200 60 / .8); pointer-events: none; transform-origin: 50% 60%; }
+  #racebig { position: fixed; top: 38%; left: 50%; transform: translate(-50%, -50%); z-index: 13; font-size: 120px; color: #fff4cf; text-shadow: 0 6px 30px rgb(0 0 0 / .5); pointer-events: none; font-style: italic; }
+  #racebig.pop { animation: pop .8s ease-out; } @keyframes pop { from { transform: translate(-50%, -50%) scale(1.8); opacity: 0; } 30% { opacity: 1; } to { transform: translate(-50%, -50%) scale(1); opacity: .2; } }
+  .racelist div { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgb(59 42 32 / .1); }
+  .racelist button, #races-body .anki-row button { border: 0; border-radius: 999px; padding: 6px 12px; font: inherit; cursor: pointer; background: rgb(59 42 32 / .1); } .racelist button.primary { background: var(--red); color: #fff; }
+  ol.board { list-style: none; padding: 0; margin: 6px 0; } ol.board li { display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 8px; } ol.board li:nth-child(odd) { background: rgb(59 42 32 / .05); } ol.board li.me { background: rgb(224 181 58 / .3); }
+  .bigres { font-size: 28px; margin: 4px 0; } .pbtag { font-size: 14px; background: var(--gold); color: #3b2a20; border-radius: 999px; padding: 2px 10px; vertical-align: middle; }
+
+  #energybar { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; } #energybar > div { flex: 1; height: 6px; border-radius: 3px; background: rgb(59 42 32 / .15); overflow: hidden; }
+  #energyfill { height: 100%; width: 100%; background: linear-gradient(90deg, #e0b53a, #f2d24a); transition: width .4s; } #energyfill.low { background: #c8452c; animation: blink 1s infinite; } @keyframes blink { 50% { opacity: .4; } }
+  #food-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-top: 8px; }
+  #food-items button { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 10px; text-align: left; padding: 10px; border: 0; border-radius: 12px; background: rgb(255 253 246 / .85); cursor: pointer; font: inherit; box-shadow: 0 2px 8px rgb(40 20 10 / .1); }
+  #food-items button:hover { background: #fff; } #food-items .fe { grid-row: span 3; font-size: 30px; align-self: center; } #food-items .en { color: #a8741a; font-size: 13px; }
+  #fade { position: fixed; inset: 0; background: #120c08; opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 40; } #fade.on { opacity: 1; }
+  #placechip { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; font-weight: 600; }
+  body.indoors #place { display: none; }
+  body.touch #placechip { top: 150px; font-size: 13px; } body.touch #racehud { top: 160px; } body.touch #racearrow { top: 250px; }
+  .ftcard { text-align: center; } #ftcanvas { width: min(420px, 86vw); height: auto; border-radius: 14px; touch-action: none; cursor: pointer; }
 </style>
 </head>
 <body>
 <canvas id="view" tabindex="0"></canvas>
 <div id="film"></div>
 
-<div id="hud-level" class="hud"><div id="lvl">Freshman</div><div id="xpbar"><div id="xpfill"></div></div><div id="xptext"></div></div>
+<div id="hud-level" class="hud"><div id="lvl">Freshman</div><div id="xpbar"><div id="xpfill"></div></div><div id="xptext"></div><div id="energybar" title="Energy: eat at a dining hall"><span>⚡</span><div><div id="energyfill"></div></div></div></div>
 <canvas id="minimap" class="hud" width="300" height="300"></canvas>
 <div id="place" class="hud"></div>
 <div id="toasts" class="hud"></div>
@@ -211,6 +242,8 @@
 <div id="prompt" class="hud"></div>
 <div id="hint" class="hud">Click to look · WASD walk · Shift run (turbo on a Lime) · Space jump · E interact · L Lime</div>
 <div id="buttons" class="hud">
+  <button id="btn-emote" title="Emotes (V)" hidden>😀<small>V</small></button>
+  <button id="btn-race" title="Races and leaderboards (Y)">🏁<small>Y</small></button>
   <button id="btn-photo" title="Photo mode (P)">📷<small>P</small></button>
   <button id="btn-wardrobe" title="Wardrobe (C)">👕<small>C</small></button>
   <button id="btn-radar" class="perk" title="Huzz Radar (R)" hidden>📡<small>R</small></button>
@@ -229,6 +262,10 @@
   <button id="t-run" class="tbtn" aria-label="Run">🏃</button>
 </div>
 <div id="stick"><div class="knob"></div></div>
+<div id="racehud" hidden><div id="racename"></div><div id="racetime">0:00.00</div><div id="racecp"></div><div id="racebest"></div></div>
+<div id="racearrow" hidden>▲</div><div id="racebig"></div>
+<div id="netchip" class="hud" hidden>⚪ connecting…</div>
+<div id="emotewheel" class="hud"></div>
 <button id="skychip" class="hud">🕓 Golden hour</button>
 <div id="skypop" class="hud"><h4>Time of day</h4><div class="seg" id="seg-time"><button data-v="golden">Golden hour</button><button data-v="morning">Morning</button><button data-v="noon">Midday</button><button data-v="dusk">Dusk</button><button data-v="night">Night</button><button data-v="running">Let time pass</button></div>
   <h4>Weather</h4><div class="seg" id="seg-weather"><button data-v="clear">Clear</button><button data-v="breezy">Breezy</button><button data-v="drizzle">Drizzle</button><button data-v="fog">Fog</button></div></div>
@@ -261,6 +298,7 @@
   <h1>Terp <em>Days</em></h1>
   <div class="sub">an autumn afternoon at College Park</div>
   <div class="tag">for the nonchalant geniuses</div>
+  <div class="namebox"><label for="pname">Your name on campus</label><input id="pname" maxlength="16" placeholder="Terp" autocomplete="off" spellcheck="false"></div>
   <div class="menu"><button id="play" class="btn primary">Play</button><button id="howbtn" class="btn">How to play</button></div>
   <div class="how" id="how">Walk the campus in the fall. Rub Testudo's nose, leave him offerings, hop on Lime scooters (riding across the lawns counts as <i>cutting through campus</i>), read your textbook, and pick up things people dropped. Every bit of XP moves you from Freshman toward Señor Senior.<br><br>Computer: WASD to walk, mouse to look, E to interact, F to leave an offering, L to summon a Lime (hold Shift on it for turbo), B textbook, I bag, J journal.<br>Phone: left stick to walk, drag to look, ✋ to interact, 🎁 to make an offering, 🛴 for a Lime (🏃 on and stick all the way for turbo).</div>
   <div class="fine">Fan-made and unofficial. Not affiliated with the University of Maryland.<br>Map data © OpenStreetMap contributors · Campus GIS: UMD Facilities Management</div>
@@ -274,6 +312,10 @@
   <div class="anki-row" id="anki-show"><button id="anki-flip" class="primary">Show answer <small>(Space)</small></button></div>
   <div class="anki-row" id="anki-rate" hidden><button data-r="0">Again <small>1</small></button><button data-r="1">Hard <small>2</small></button><button data-r="2" class="primary">Good <small>3</small></button><button data-r="3">Easy <small>4</small></button></div>
   <p class="hint" id="anki-stats"></p></div></div>
+<div id="fade"></div><div id="placechip" class="hud" hidden></div>
+<div id="ftgame" class="modal"><div class="card ftcard"><button class="close" aria-label="Close">×</button><h2>🏀 Xfinity Center free throws</h2><p class="hint">Ten shots. The green zone shrinks every time you score.</p><canvas id="ftcanvas" width="420" height="460"></canvas></div></div>
+<div id="food" class="modal"><div class="card"><button class="close" aria-label="Close">×</button><h2 id="food-title">Dining</h2><p class="hint" id="food-energy"></p><div id="food-items"></div></div></div>
+<div id="races" class="modal"><div class="card"><button class="close" aria-label="Close">×</button><h2>Races</h2><div id="races-body"></div></div></div>
 <div id="wardrobe" class="modal"><div class="card"><button class="close" aria-label="Close">×</button>
   <h2>Wardrobe</h2><p class="hint">Dress your Terp. More unlocks as your class standing goes up.</p>
   <div id="wardrobe-rows"></div></div></div>

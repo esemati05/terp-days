@@ -159,5 +159,5 @@ export function createPerks({ player, game, npcs, emotes, camera, debug }) {
     if (player.driving) { const c = player.car; engine.set(Math.min(1, Math.abs(c.vF) / 46), c.throttle, c.drift, c.nitro); }
     levelCheck();
   }
-  return { update, refresh, radar, anki, car };
+  return { update, refresh, radar, anki, car, has };
 }

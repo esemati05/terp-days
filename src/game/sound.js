@@ -55,3 +55,31 @@ export function createEngine() {
   }
   return { start, stop, set };
 }
+
+// Game day: a firework's boom (low noise thump, delayed and softened by distance) and the crowd's roar.
+function noiseBuf(sec) { const b = ctx.createBuffer(1, ctx.sampleRate * sec, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+export function boom(dist = 300) {
+  if (muted) return;
+  try {
+    ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const t = ctx.currentTime + Math.min(2.5, dist / 343), vol = Math.min(0.5, 60 / Math.max(60, dist)) * 0.6;
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf(1.6);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900 - Math.min(700, dist);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+    s.connect(f).connect(g).connect(ctx.destination); s.start(t); s.stop(t + 1.6);
+  } catch { /* no audio */ }
+}
+let roarNode = null;
+export function roar(level) { // level 0..1, set every frame-ish; the crowd swells and fades
+  if (muted && roarNode) level = 0;
+  try {
+    if (!ctx) { if (level <= 0) return; ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+    if (!roarNode) {
+      const s = ctx.createBufferSource(); s.buffer = noiseBuf(4); s.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 0.6;
+      const g = ctx.createGain(); g.gain.value = 0; s.connect(f).connect(g).connect(ctx.destination); s.start(); roarNode = { g, f };
+    }
+    roarNode.g.gain.setTargetAtTime(Math.max(0, Math.min(1, level)) * 0.16, ctx.currentTime, 0.25);
+    roarNode.f.frequency.setTargetAtTime(500 + level * 600, ctx.currentTime, 0.3);
+  } catch { /* no audio */ }
+}

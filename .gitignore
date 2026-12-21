@@ -2,3 +2,6 @@
 __pycache__/
 .DS_Store
 lidar/
+server/node_modules/
+server/.wrangler/
+server/.dev.vars

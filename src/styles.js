@@ -8,6 +8,7 @@ export const STYLES = [
   [/McKeldin Library/i, { pitch: null, lv: 4, stoneFloors: 1, bandFloor: 3 }], // photos: stone ground storey, white band under the top floor; roofs from LiDAR wings (slate ring, flat core)
   [/Jimenez/i, { pitch: null, lv: 3 }], // photo: 3 storeys under a slate roof with dormers (roof from LiDAR wings)
   [/Edward St\.? ?John|Learning and Teaching/i, { hidden: true }], // opened 2017, newer than the LiDAR: modelled by hand from the photo and the site plan (umd.js esj)
+  [/Stadium Building Upper Deck/i, { hidden: true }],  // the upper deck is part of the bowl in gameday.js
   [/Hornbake/i, { flat: true, wall: '#94503a', flatWings: true }],
   [/Biology.?Psychology|Bio.?Psych|Biosciences Research/i, { win: 1, wall: '#9c5440', flat: true }],
   [/Microbiology/i, {}],
@@ -21,13 +22,15 @@ export const STYLES = [
   // Chincoteague Hall (photo): the portico was mapped into the footprint; one hipped block, three storeys, dormers
   [/Chincoteague/i, { lv: 3, bandFloor: 1, ring: [-199.6, 189.1, -158.1, 189.1, -158.1, 203.8, -199.6, 203.8], wings: [[-178.85, 196.45, -1, 0, 41.5, 14.7, 12.6, 4.2, 1, 0]] }],
   [/Administration Building/i, { roof: '#7bb0a1', forceRoof: [1, 4.2] }], // green copper hip roofs over every wing (Google Earth)
-  [/Iribe|Physical Sciences|Brendan|A\. James Clark Hall|Edward St|Pyon-Chen|Johnson-Whittle|Yahentamitsi/i, { win: 1, flat: true, noWings: true }],
+  [/Iribe|Brendan/i, { win: 2, tex: 1, wall: '#d7dadc', flat: true, noWings: true }], // photos: glass curtain walls with white metal bands
+  [/Physical Sciences|A\. James Clark Hall|Edward St|Pyon-Chen|Johnson-Whittle|Yahentamitsi/i, { win: 1, flat: true, noWings: true }],
   [/Garage|Parking/i, { tex: 1, wall: '#b7ada0', flat: true, win: 1 }],
-  [/Stadium|Xfinity|Field House/i, { tex: 1, wall: '#c7bfb3', flat: true, win: 1 }],
+  [/Xfinity Center/i, { tex: 0, wall: '#9a5a44', win: 1 }],  // brick and glass arena; roof massing from the LiDAR
+  [/Stadium|Field House/i, { tex: 1, wall: '#c7bfb3', flat: true, win: 1 }],
 ];
 
 // unnamed duplicates of buildings modelled by hand (OSM maps ESJ twice: the named outline and an unnamed copy)
-const HIDDEN_IDS = new Set(['w697457105']);
+const HIDDEN_IDS = new Set(['w697457105', 'w980371045', 'w1183444263']); // ESJ duplicate; the stadium shell and a stand block (the bowl is built in gameday.js)
 export function styleFor(b) {
   if (HIDDEN_IDS.has(b.id)) return { ...DEFAULT_STYLE, hidden: true };
   const name = b.name || '';

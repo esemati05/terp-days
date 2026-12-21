@@ -213,6 +213,13 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
     l.x = x; l.z = z; l.m.position.set(x, heightAt(x, z), z); l.m.rotation.set(0, yaw, 0.12); l.m.visible = true;
     toast('🛴 A Lime rolls up. Walk to it and press E.'); chime('xp');
   }
+  // races: put you straight on a Lime (summoned at your feet)
+  function mountLime() {
+    if (riding) return true; if (player.flying || player.driving) return false;
+    let l = limes.find(l => l.summoned);
+    if (!l) { l = { m: scooterMesh(limeMat), summoned: true }; scene.add(l.m); limes.push(l); }
+    riding = l; l.m.visible = false; player.ride(true); return true;
+  }
   addEventListener('keydown', e => {
     if (e.repeat) return;
     if (e.code === 'KeyE') { if (!document.querySelector('.modal.open')) act(); }
@@ -373,7 +380,7 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
 
   hud(); checkTasks();
   return {
-    update, state: S, toast, gain, lose, save, level: () => levelFor(S.xp), extra, open, closeAll, chime,
+    update, state: S, toast, gain, lose, save, mountLime, level: () => levelFor(S.xp), extra, open, closeAll, chime,
     progressOf: progress, riding: () => riding,
     markers: () => ({ items: items.filter(o => !o.it.hidden).map(o => [o.x, o.z]), limes: limes.filter(l => l !== riding).map(l => [l.x, l.z]), testudo: [T.x, T.z] }),
     welcome() { if (!S.welcomed) { S.welcomed = true; save(); setTimeout(() => toast(document.body.classList.contains('touch') ? '📕 You have your textbook. Tap 📕 to read it.' : '📕 You have your textbook. Press B to read it.'), 1200); setTimeout(() => toast("🐢 Testudo is waiting in front of McKeldin."), 4000); } },

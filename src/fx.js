@@ -47,6 +47,9 @@ function emoteTexture(kind) {
     for (const [cx, cy, a0] of [[24, 24, 0], [104, 24, Math.PI / 2], [104, 104, Math.PI], [24, 104, Math.PI * 1.5]]) {
       g.beginPath(); g.arc(cx, cy, 34, a0 + 0.12, a0 + Math.PI / 2 - 0.12); g.stroke();
     }
+  } else if (kind.startsWith('emoji:')) {   // any emoji, drawn large on a soft disc
+    g.fillStyle = 'rgba(255,253,246,0.9)'; g.beginPath(); g.arc(64, 64, 54, 0, 6.283); g.fill();
+    g.font = '72px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(kind.slice(6), 64, 70);
   } else if (kind === 'talk') {   // a speech bubble with three dots
     g.fillStyle = '#fbf8f0'; g.strokeStyle = '#5a4a3a'; g.lineWidth = 5; g.beginPath(); g.ellipse(64, 56, 50, 34, 0, 0, 6.283); g.fill(); g.stroke();
     g.beginPath(); g.moveTo(44, 84); g.lineTo(34, 108); g.lineTo(62, 88); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#fbf8f0'; g.fillRect(40, 80, 26, 8);
@@ -72,6 +75,7 @@ export function createEmotes(scene, n = 10) {
   }
   function show(who, kind) {
     let e = pool.find(e => e.who === who) || pool.find(e => !e.s.visible) || pool[0];
+    if (!tex[kind]) tex[kind] = emoteTexture(kind);   // emoji emotes are drawn the first time they are used
     e.who = who; e.t = 0; e.s.material.map = tex[kind]; e.s.material.needsUpdate = true; e.s.visible = true;
   }
   function update(dt, headOf) {

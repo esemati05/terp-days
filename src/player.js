@@ -178,6 +178,30 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     }
     return true;
   }
+  // ---- other players (multiplayer): the same figure in their outfit, with a Lime, wings and the coupe to show their mode
+  function avatar(look0) {
+    const look = { ...DEFAULT_LOOK }; for (const [k, v] of Object.entries(look0 || {})) if (v) look[k] = v;
+    const root = new THREE.Group(), fig = new THREE.Group(); root.add(fig);
+    fig.add(new THREE.Mesh(studentMesh(mat, look).geometry, mat));
+    const lg = [0, 1].map(i => { const l = new THREE.Mesh(paint(new THREE.BoxGeometry(0.15, 0.62, 0.17).translate(0, -0.31, 0), look.pants), mat); l.add(new THREE.Mesh(paint(new THREE.BoxGeometry(0.16, 0.1, 0.28).translate(0, -0.66, -0.05), look.shoes), mat)); l.position.set(i ? 0.11 : -0.11, 0.82, 0); fig.add(l); return l; });
+    const am = [0, 1].map(i => { const a = new THREE.Mesh(paint(new THREE.BoxGeometry(0.12, 0.55, 0.13).translate(0, -0.275, 0), look.hoodie), mat); a.add(new THREE.Mesh(paint(new THREE.SphereGeometry(0.07, 8, 6).translate(0, -0.58, 0), look.skin), mat)); a.position.set(i ? 0.33 : -0.33, 1.42, 0); fig.add(a); return a; });
+    const sc = scooterMesh(mat); sc.visible = false; root.add(sc);
+    const wg = wingGear.clone(true); wg.visible = false; fig.add(wg);
+    wg.traverse(o => { if (o.isPoints) o.visible = false; }); wg.children.forEach(c => { c.scale.setScalar(1); });
+    const cc = car.clone(true); cc.position.set(0, 0, 0); cc.rotation.set(0, 0, 0); cc.visible = false; root.add(cc);
+    let ph = 0, mode = 'walk';
+    function set(m, speed, t, dt) {
+      mode = m; sc.visible = m === 'lime'; wg.visible = m === 'fly'; cc.visible = m === 'car'; fig.visible = m !== 'car';
+      fig.position.set(0, m === 'lime' ? 0.17 : m === 'sit' ? -0.3 : 0, 0); fig.rotation.x = m === 'fly' ? -Math.min(1.1, speed / 14) : 0;
+      if (m === 'fly') fig.position.set(0, 0.9 - 0.9 * Math.cos(fig.rotation.x), -0.9 * Math.sin(fig.rotation.x));
+      ph += dt * Math.min(9, speed * 2.2);
+      const sw = m === 'walk' && speed > 0.3 ? Math.sin(ph) : 0;
+      lg.forEach((l, i) => { l.rotation.x = m === 'sit' ? -1.32 : m === 'fly' ? 0.15 : (i ? sw : -sw) * 0.6; });
+      am.forEach((a, i) => { a.rotation.x = m === 'lime' ? -1.05 : m === 'fly' ? (speed > 20 ? -2.9 : -0.25) : m === 'sit' ? -0.55 : (i ? -sw : sw) * 0.5; a.rotation.z = m === 'fly' && speed <= 20 ? (i ? 0.55 : -0.55) : m === 'lime' ? (i ? 0.25 : -0.25) : 0; });
+      if (m === 'fly') wg.children.filter(c => c.isGroup && c.children.length > 5).forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * Math.sin(t * 6) * 0.35; });
+    }
+    return { root, set, get mode() { return mode; } };
+  }
   function setWings(on) {
     if (st.riding || st.sit || st.driving) return false;
     if (on === undefined) on = !(st.gearDir > 0 || st.flying);
@@ -240,9 +264,10 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
     if (st.sit && !input.frozen && (Math.abs(mx) + Math.abs(my) > 0.3 || input.jump)) { stand(); input.jump = false; }
-    if (input.frozen || st.rub > 0 || st.sit) mx = my = 0;
+    if (input.frozen || st.rub > 0 || st.sit || st.frozenRace) mx = my = 0;
+    st.bonk = Math.max(0, (st.bonk || 0) - dt);
     move.set(0, 0, 0).addScaledVector(fwd, my).addScaledVector(right, mx);
-    const boost = input.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const boost = (input.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight')) && !st.tired;   // out of energy: no boost
     st.sprint = !st.riding && boost;
     st.turbo = st.riding && boost && !input.frozen;
     if (input.jump && st.ground && !input.frozen && !st.sit && !st.flying) { st.vy = st.riding ? 4 : 5; st.ground = false; }
@@ -297,7 +322,7 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
       if (mag > 0.05) { const want = Math.atan2(-move.x, -move.z); st.yaw += Math.atan2(Math.sin(want - st.yaw), Math.cos(want - st.yaw)) * Math.min(1, dt * 4); }
       pos.x += -Math.sin(st.yaw) * st.speed * dt; pos.z += -Math.cos(st.yaw) * st.speed * dt;
     } else if (mag > 0.05) {
-      move.normalize().multiplyScalar((st.sprint ? SPRINT : WALK) * mag * dt);
+      move.normalize().multiplyScalar((st.sprint ? SPRINT : WALK) * (st.caffeinated ? 1.2 : 1) * mag * dt);
       pos.add(move);
       const want = Math.atan2(-move.x, -move.z);
       st.yaw += Math.atan2(Math.sin(want - st.yaw), Math.cos(want - st.yaw)) * Math.min(1, dt * 12);
@@ -402,7 +427,7 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     look(yaw, pitch = st.camPitch) { st.camYaw = yaw; st.camPitch = pitch; },
     face(yaw) { st.yaw = yaw; },
     ride(on) { if (on && (st.flying || st.gearDir)) return; st.riding = on; st.speed = 0; },
-    setWings, get flying() { return st.flying; }, setCar, carGroup, get driving() { return st.driving; }, car: cv,
+    setWings, get flying() { return st.flying; }, avatar, setCar, carGroup, get driving() { return st.driving; }, car: cv,
     dress, sit(b) { st.sit = { x: b.x, y: b.y, z: b.z, yaw: b.yaw }; st.sitT = 0; st.camYaw = b.yaw + 0.5; }, stand,
   };
 }
