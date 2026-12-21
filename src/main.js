@@ -25,6 +25,9 @@ import { createClock } from './daytime.js';
 import { createExtras } from './extras.js';
 import { createPerks } from './perks.js';
 import { createNet } from './net.js';
+import { createAccount } from './account.js';
+import { createProgress } from './progress.js';
+import { createFX } from './cosmetics.js';
 import { createRaces } from './races.js';
 import { createFood } from './food.js';
 import { createInteriors } from './interiors.js';
@@ -155,7 +158,7 @@ async function main() {
   nameEl.addEventListener('change', () => { try { localStorage.setItem('terpdays.name', nameEl.value.trim()); } catch {} net.rename?.(); });
   nameEl.addEventListener('keydown', e => e.stopPropagation());
   const netUrl = qs.get('net') === 'off' ? '' : (qs.get('net') || NET_URL);   // ?net=off: play offline (tests)
-  const net = createNet({ scene, player, game, emotes, url: netUrl, getName });
+  let net = null;
   const races = createRaces({ scene, camera, player, game, npcs, umd, plan, records: buildings.records, heightAt, url: netUrl, getName, perks });
   const food = createFood({ player, game, records: buildings.records, emotes });
   const interiors = createInteriors({ scene, player, game, records: buildings.records, heightAt: walkOut, food, avatar: player.avatar, mobile });
@@ -166,7 +169,12 @@ async function main() {
   const audio = createAudio({ player, game, day, ground, npcs, interiors, camera });
   const ui = createUI({ game, audio, touch: document.body.classList.contains('touch') });
   const celebrate = createCelebrate({ game, player, camera });
+  // accounts, cosmetics, multiplayer, and the progression loop (after celebrate: they chain its hooks)
+  const fx = createFX(scene);
+  const account = createAccount({ game, url: netUrl, getName, net: { sendFx: (k, r) => net?.sendFx(k, r) } }); game.account = account;
+  net = createNet({ scene, player, game, emotes, url: netUrl, getName, fx, account, room: (qs.get('room') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6) || null });
   const eggs = createEggs({ scene, player, game, heightAt: walkAt, records: buildings.records, interiors, day, emotes, camera });
+  const progress = createProgress({ scene, renderer, camera, player, game, account, net, fx, records: buildings.records, interiors, getName, audio, eggs });
   installTouch(canvas);
 
   const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
@@ -196,7 +204,7 @@ async function main() {
       camera.position.set(orbit.x + Math.sin(a) * r, orbit.y + 12 + Math.sin(clock * 0.1) * 3, orbit.z + Math.cos(a) * r);
       camera.lookAt(orbit);
     }
-    extras.update(dt); perks.update(dt); net.update(dt, clock); races.update(dt, clock); if (!titleOn) food.update(dt); interiors.update(dt, clock); gameday.update(dt, clock); perksPlus.update(dt, clock); audio.update(dt); celebrate.update(); eggs.update(dt, clock);
+    extras.update(dt); perks.update(dt); net.update(dt, clock); races.update(dt, clock); if (!titleOn) food.update(dt); interiors.update(dt, clock); gameday.update(dt, clock); perksPlus.update(dt, clock); audio.update(dt); celebrate.update(); eggs.update(dt, clock); progress.update(dt, clock);
     U.uWet.value = day.clock.weather === 'drizzle' ? Math.min(1, U.uWet.value + dt / 25) : Math.max(0, U.uWet.value - dt / 90);   // streets get wet, then dry if (interiors.inside) day.rain.visible = false;
     const fc = extras.photoCam() || window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
@@ -214,7 +222,7 @@ async function main() {
   };
   const info = { name, buildings: buildings.stats, landmarks: { ...landmarks.stats, umdTriangles: umd.triangles, found: Object.fromEntries(Object.entries(umd.place).map(([k, v]) => [k, v?.name || (Array.isArray(v) ? v.map(Math.round) : null)])) }, trees: trees.stats, testudo: [T.x, T.z].map(Math.round), spawn: spawn.map(Math.round) };
   installDebug({ renderer, frame, player, heightAt, info });
-  window.toolkit.game = game; window.toolkit.day = day; window.toolkit.extras = extras; window.toolkit.perks = perks; window.toolkit.net = net; window.toolkit.races = races; window.toolkit.food = food; window.toolkit.interiors = interiors; window.toolkit.gameday = gameday; window.toolkit.perksPlus = perksPlus; window.toolkit.audio = audio; window.toolkit.ui = ui; window.toolkit.celebrate = celebrate; window.toolkit.eggs = eggs; window.toolkit.U = U; window.toolkit.roads = roads.stats; window.toolkit.buildings = buildings; window.toolkit.field = field; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
+  window.toolkit.game = game; window.toolkit.day = day; window.toolkit.extras = extras; window.toolkit.perks = perks; window.toolkit.net = net; window.toolkit.races = races; window.toolkit.food = food; window.toolkit.interiors = interiors; window.toolkit.gameday = gameday; window.toolkit.perksPlus = perksPlus; window.toolkit.audio = audio; window.toolkit.ui = ui; window.toolkit.celebrate = celebrate; window.toolkit.eggs = eggs; Object.assign(window.toolkit, { account, progress, fx, net }); window.toolkit.U = U; window.toolkit.roads = roads.stats; window.toolkit.buildings = buildings; window.toolkit.field = field; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
   window.toolkit.start = () => startPlay();
   // Match a Google Earth web camera (…/@lat,lon,alt a,dist d,fov y,heading h,tilt t) for side-by-side comparisons.
   window.toolkit.earth = (lat, lon, dist, heading, tilt, fovY = 35, lift = 0) => {

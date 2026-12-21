@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const CHAPEL = [163.5, 313.4];
 
 export function createAudio({ player, game, day, ground, npcs, interiors, camera }) {
-  const S = game.state; S.audio ||= { sfx: 1, music: 0.6, amb: 1, muted: false };
+  const S = game.state; S.audio ||= { sfx: 1, music: 0.6, amb: 1, muted: matchMedia('(pointer: coarse)').matches };   // phones start muted: you're probably in a lecture
   let c = null, L = null, started = false;
   const rnd = (a, b) => a + Math.random() * (b - a);
   function noise(sec = 2) { const b = c.createBuffer(1, c.sampleRate * sec, c.sampleRate), d = b.getChannelData(0); let last = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = w * 0.6 + last * 3; } return b; }
@@ -172,5 +172,5 @@ export function createAudio({ player, game, day, ground, npcs, interiors, camera
     if (day.clock.mode === 'running' && h != null) { const hr = Math.floor(h); if (lastHour !== null && hr !== lastHour) chapelHour(hr); lastHour = hr; }
     else { heldBell -= dt; if (heldBell < 0) { heldBell = 240; chapelHour(4); } }
   }
-  return { update, start, step, bell, soundMenu, applyVolumes, get started() { return started; } };
+  return { update, start, step, bell, soundMenu, applyVolumes, apply: () => applyVolumes(), get started() { return started; } };
 }

@@ -81,21 +81,20 @@ export function createRaces({ scene, camera, player, game, npcs, umd, plan, reco
     const R = api.active; const v = R.B.unit === 's' ? +R.t.toFixed(2) : Math.round(R.score); stop(false);
     const pb = S.pb[R.id], better = pb == null || (R.B.better === 'low' ? v < pb : v > pb);
     if (better) S.pb[R.id] = v; game.save();
+    S.racesDone = (S.racesDone || 0) + 1;
     game.gain(better ? 40 : 15, better ? 'New personal best' : 'Race finished');
-    showBoard(R.id, { v, better });
+    let srv = null;
+    if (url && R.B.unit) try { srv = await (await fetch(base() + '/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ board: R.id, name: getName(), value: v, aid: game.account?.acct?.()?.aid }) })).json(); } catch {}
+    if (srv?.podium) { game.celebrate?.({ icon: '🏆', kicker: `#${srv.weekRank} this week`, title: 'Podium finish!', text: 'Top 3 on a weekly time trial: the Chrome Lime, Podium frame and Speed Demon title are yours.', kind: 'gold', sound: 'level', confettiN: 220 }); game.account?.sync(); }
+    showBoard(R.id, { v, better, srv });
   }
   // ---------------------------------------------------------------- the races menu and boards
   // ---------------------------------------------------------------- the global XP leaderboard (one row per player)
   if (!S.pid) { S.pid = (crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now()).replace(/-/g, '').slice(0, 20); game.save(); }
   const base = () => url.replace(/\/$/, '');
   let lastSent = -1, sentAt = 0, sending = false;
-  async function report(force) {     // tell the server our XP (at most every 15 s, and only when it changed)
-    if (!url || sending || (S.xp === lastSent && !force) || (!force && performance.now() - sentAt < 15000)) return null;
-    sending = true; sentAt = performance.now();
-    try { const r = await (await fetch(base() + '/xp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: S.pid, name: getName(), xp: S.xp }) })).json(); if (r.ok) lastSent = S.xp; return r; }
-    catch { return null; } finally { sending = false; }
-  }
-  async function fetchXP() { if (!url) return null; try { return await (await fetch(base() + '/xp?pid=' + S.pid)).json(); } catch { return null; } }
+  async function report() { return null; }   // XP reaches the leaderboard through your account now (account.js)
+  async function fetchXP() { if (!url) return null; try { return await (await fetch(base() + '/xp?pid=' + (game.account?.acct?.()?.aid || S.pid))).json(); } catch { return null; } }
   const esc = t => String(t).replace(/[<>&]/g, '');
   function boardHTML(d) {
     if (!url) return '<p class="hint">The leaderboard is offline.</p>';
@@ -108,9 +107,14 @@ export function createRaces({ scene, camera, player, game, npcs, umd, plan, reco
   async function showBoard(id, result) {
     game.open('races'); const B = BOARDS[id];
     $('races-body').innerHTML = `<h3>${B.icon} ${B.title}</h3>` + (result ? `<p class="bigres">${fmt(result.v, B.unit)} ${result.better ? '<span class="pbtag">New best! +40 XP</span>' : '<span class="hint">+15 XP</span>'}</p>` : '') +
-      `<h3 style="margin-top:14px">🏆 XP leaderboard</h3><div id="boardtable" class="hint">Loading…</div>` +
+      `<div class="cols"><div><h3>📅 This week</h3><div id="weekboard" class="hint">Loading…</div></div><div><h3>🏆 All time</h3><div id="allboard" class="hint">Loading…</div></div></div>` +
+      `<p class="hint">Weekly boards reset every Monday. Finish in the top 3 of the week for podium gear.</p>` +
       `<div class="anki-row" style="margin-top:12px"><button class="primary" id="race-again">Again</button><button id="race-back">Back</button></div>`;
     $('race-again').onclick = () => start(id); $('race-back').onclick = menu;
+    let sb = result?.srv?.ok ? result.srv : null; if (!sb && url) try { sb = await (await fetch(base() + '/scores?board=' + id)).json(); } catch {}
+    const list = rows => !url ? '<p class="hint">Offline.</p>' : !rows?.length ? '<p class="hint">Nobody yet. Be first.</p>' : `<ol class="board">${rows.map((r, i) => `<li${r.name === getName() ? ' class="me"' : ''}><span>${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1 + '.'} ${esc(r.name)}</span><b>${fmt(r.value, B.unit)}</b></li>`).join('')}</ol>`;
+    if ($('weekboard')) { $('weekboard').outerHTML = `<div id="weekboard">${list(sb?.week)}</div>`; $('allboard').outerHTML = `<div id="allboard">${list(sb?.top)}</div>`; }
+    return;
     const d = (await report(true)) || (await fetchXP()); if ($('boardtable')) $('boardtable').outerHTML = `<div id="boardtable">${boardHTML(d)}</div>`;
   }
   async function menu() {

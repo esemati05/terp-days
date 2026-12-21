@@ -19,17 +19,8 @@ function fresh() {
 }
 function load() { try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return fresh(); } }
 
-export function levelFor(xp) {
-  let i = 0; while (i + 1 < LEVELS.length && xp >= LEVELS[i + 1].xp) i++;
-  const last = LEVELS[LEVELS.length - 1];
-  if (i === LEVELS.length - 1 && xp >= last.xp + NEXT_STEP) {
-    const extra = Math.floor((xp - last.xp) / NEXT_STEP);
-    const from = last.xp + extra * NEXT_STEP;
-    return { idx: i + extra, name: `${last.name} ${ROMAN[extra + 1] || extra + 1}`, from, to: from + NEXT_STEP };
-  }
-  const to = i + 1 < LEVELS.length ? LEVELS[i + 1].xp : last.xp + NEXT_STEP;
-  return { idx: i, name: LEVELS[i].name, from: LEVELS[i].xp, to };
-}
+export { levelFor } from '../../server/src/shared.js';
+import { levelFor } from '../../server/src/shared.js';
 
 export function createGame({ scene, data, player, heightAt, buildings, umd, spawn, npcs, emotes, splashes, poolAt }) {
   const S = load();

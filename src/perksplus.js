@@ -12,7 +12,7 @@ export function createPerksPlus({ scene, camera, player, game, perks, day, gamed
   // ------------------------------------------------------------------ the ✨ panel
   function panel() {
     game.open('perkspanel');
-    const lv = game.level().idx;
+    const lv = Math.max(game.level().idx, (game.state.prestige || 0) > 0 ? 13 : 0);
     $('perks-list').innerHTML = PERKS.map(p => {
       const got = has(p.id ?? '_') || lv >= p.lv, act = p.key && got, key = p.key ? p.key.replace('Key', '') : '';
       return `<div class="perkrow ${got ? 'got' : 'locked'}"><span class="pi">${got ? p.icon : '🔒'}</span><div><b>${p.name}</b><span class="hint">${LEVELS[p.lv]?.name || ''}${p.passive && got ? ' · always on' : ''}</span><p>${p.text}</p></div>${act ? `<button data-use="${p.id}" class="primary">Use${mobile ? '' : ` <small>${key}</small>`}</button>` : ''}</div>`;

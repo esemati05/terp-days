@@ -23,6 +23,12 @@ export const ICONS = {
   radar: P('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5.5-5.5"/>'),
   anki: P('<rect x="3.5" y="6" width="13" height="13" rx="2"/><path d="M7.5 6V4.5h13v13H17"/><path d="M7 12.5h6"/>'),
   car: P('<path d="M4 15.5 5.8 10A2 2 0 0 1 7.7 8.6h8.6a2 2 0 0 1 1.9 1.4l1.8 5.5"/><rect x="3" y="15" width="18" height="4" rx="1.5"/><circle cx="7.5" cy="19" r="1.4"/><circle cx="16.5" cy="19" r="1.4"/>'),
+  profile: P('<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="11" r="2.3"/><path d="M5.8 16.5c.7-1.7 1.9-2.5 3.2-2.5s2.5.8 3.2 2.5M14.5 10h3.5M14.5 13h2.5"/>'),
+  cbook: P('<path d="M4 5.5c2.5-1 5-1 8 .8 3-1.8 5.5-1.8 8-.8V19c-2.5-1-5-1-8 .8-3-1.8-5.5-1.8-8-.8z"/><path d="M12 6.3V19.8"/>'),
+  teams: P('<path d="M8 4h8v4a4 4 0 0 1-8 0z"/><path d="M8 5.5H5.5a2.5 2.5 0 0 0 2.6 3.6M16 5.5h2.5a2.5 2.5 0 0 1-2.6 3.6M12 12v4M8.5 20h7M10 16h4v4h-4z"/>'),
+  friends: P('<circle cx="9" cy="9" r="3"/><circle cx="16.5" cy="10" r="2.3"/><path d="M3.5 19c.8-3 3-4.5 5.5-4.5S13.7 16 14.5 19M14 15c.8-.6 1.6-.9 2.5-.9 2 0 3.4 1.3 4 3.9"/>'),
+  save: P('<path d="M5 4.5h11l3 3V19.5H5z"/><path d="M8 4.5v5h7v-5M8 19.5v-6h8v6"/>'),
+  lecture: P('<path d="M6 3.5h9l3 3v14H6z"/><path d="M9 10h6M9 13h6M9 16h4"/>'),
   close: P('<path d="M6 6l12 12M18 6 6 18"/>'),
 };
 
@@ -30,6 +36,8 @@ const QUICK = [   // [button id, icon, label, key]
   ['btn-race', 'race', 'Leaderboard & races', 'Y'], ['btn-photo', 'photo', 'Photo mode', 'P'], ['btn-wardrobe', 'wardrobe', 'Wardrobe', 'C'],
   ['btn-perks', 'perks', 'Perks', ''], ['btn-book', 'book', 'Textbook', 'B'], ['btn-emote', 'emote', 'Emotes', 'V'],
   ['btn-radar', 'radar', 'Huzz Radar', 'R'], ['btn-anki', 'anki', 'Anki cards', 'N'], ['btn-car', 'car', 'The Coupe', 'K'],
+  ['btn-profile', 'profile', 'My player card', ''], ['btn-cbook', 'cbook', 'Campus Book', ''], ['btn-teams', 'teams', 'College Cup', ''],
+  ['btn-friends', 'friends', 'Play with friends', ''], ['btn-save', 'save', 'Save code', ''], ['btn-lecture', 'lecture', 'Professor! (hide)', '`'],
   ['btn-sound', 'sound', 'Sound & music', ''], ['btn-keys', 'keys', 'Controls', ''],
 ];
 const DOCK = [['btn-journal', 'journal', 'Journal', 'J'], ['btn-bag', 'bag', 'Bag', 'I'], ['btn-lime', 'lime', 'Summon a Lime', 'L'], ['btn-wings', 'wings', 'Wings', 'G']];

@@ -188,30 +188,8 @@ export function createExtras({ scene, camera, canvas, renderNow, player, game, n
   new MutationObserver(() => { if ($('journal').classList.contains('open')) renderJournal(); }).observe($('journal'), { attributes: true, attributeFilter: ['class'] });
 
   // ---------------------------------------------------------------- wardrobe
-  S.look = { ...DEFAULT_LOOK, ...(S.look || {}) };
-  player.dress(S.look);
-  const levelIdx = () => game.level().idx, LV = game.LEVEL_NAMES || ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Super Senior', 'Ultra Senior', 'Señor Senior', 'Grad Student', 'Teaching Assistant', 'PhD Candidate', 'Professor', 'Dean', 'University President', 'Testudo Legend'];
-  function renderWardrobe() {
-    const L = levelIdx();
-    $('wardrobe-rows').innerHTML = Object.entries(WARDROBE).map(([k, w]) => `<div class="row"><h3>${w.label}</h3><div class="swatches">${w.items.map(([v, need, label]) => {
-      const locked = L < need, on = S.look[k] === v, color = v.startsWith('#') ? v : '';
-      return `<button data-k="${k}" data-v="${v}" class="${label ? 'wide' : ''} ${on ? 'on' : ''} ${locked ? 'locked' : ''}" title="${locked ? 'Unlocks at ' + LV[need] : label || ''}" style="${color ? 'background:' + color : ''}">${label || ''}</button>`; }).join('')}</div></div>`).join('');
-    $('wardrobe-rows').querySelectorAll('button').forEach(b => b.onclick = () => {
-      const w = WARDROBE[b.dataset.k], it = w.items.find(i => i[0] === b.dataset.v);
-      if (levelIdx() < it[1]) { game.toast(`🔒 Unlocks when you're a ${LV[it[1]]}.`); return; }
-      S.look[b.dataset.k] = b.dataset.v; player.dress(S.look); game.save(); renderWardrobe();
-    });
-  }
-  const openWardrobe = () => { if ($('wardrobe').classList.contains('open')) { game.closeAll(); return; } game.open('wardrobe'); renderWardrobe(); };
-  $('btn-wardrobe').onclick = openWardrobe;
-  $('wardrobe').querySelector('.close').onclick = () => game.closeAll();
-  let lastLevel = levelIdx();
-  function unlockToasts() {
-    const L = levelIdx(); if (L === lastLevel) return;
-    const fresh = Object.values(WARDROBE).flatMap(w => w.items.filter(i => i[1] > lastLevel && i[1] <= L).map(i => i[2] || w.label.toLowerCase()));
-    if (fresh.length) setTimeout(() => game.toast(`👕 New in your wardrobe: ${fresh.join(', ')}`, 'rare'), 2500);
-    lastLevel = L;
-  }
+  S.look = { ...DEFAULT_LOOK, ...(S.look || {}) };   // the wardrobe itself is in progress.js
+  const unlockToasts = () => {};
 
   // ---------------------------------------------------------------- photo mode
   const FILTERS = [['warm', 'Warm'], ['', 'Original'], ['faded', 'Faded'], ['bw', 'Black & white']], FRAMES = ['Polaroid', 'None'];
@@ -283,7 +261,7 @@ export function createExtras({ scene, camera, canvas, renderNow, player, game, n
     if (e.repeat) return;
     if (e.code === 'KeyG' && !document.querySelector('.modal.open')) wings();
     if (e.code === 'KeyP' && !document.querySelector('.modal.open')) enterPhoto();
-    if (e.code === 'KeyC' && !photo) openWardrobe();
+
     if (e.code === 'Escape' && photo) leavePhoto();
     if (e.code === 'KeyT' && !photo && !document.querySelector('.modal.open')) $('skypop').classList.toggle('show');
   });

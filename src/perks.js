@@ -62,7 +62,7 @@ const DECKS = {
 };
 
 export function createPerks({ player, game, npcs, emotes, camera, debug }) {
-  const S = game.state, level = () => game.level().idx;
+  const S = game.state, level = () => Math.max(game.level().idx, (S.prestige || 0) > 0 ? 13 : 0);   // prestige keeps every perk
   const has = id => debug?.allPerks || level() >= (PERKS.find(p => p.id === id)?.lv ?? 99);
   const modalOpen = () => !!document.querySelector('.modal.open');
   function refresh() { for (const p of PERKS) if (p.id && $('btn-' + p.id)) $('btn-' + p.id).hidden = !has(p.id); window.dispatchEvent(new Event('perks-refresh')); }

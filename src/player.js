@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { palette, solidMaterial, paint } from './look.js';
+import { hatGeo, topStyle, packGeo, LIME, paintWings } from './cosmetics.js';
 import { inside, closest } from './geom.js';
 
 const FLY = 12, SOAR = 34, CEIL = 260;   // flying: cruise, boost, ceiling above the ground
@@ -15,21 +16,6 @@ export const input = { x: 0, y: 0, sprint: false, jump: false, lookX: 0, lookY: 
 
 // Wardrobe: what the player wears. Hats and packs unlock with class standing (wardrobe.js).
 export const DEFAULT_LOOK = { hoodie: palette.body, pants: palette.jeans, skin: palette.skin, hair: '#3a2a20', pack: palette.accent, hat: 'none', shoes: palette.shoe };
-function hatGeo(kind) {
-  const g = [], add = (geo, col) => g.push(paint(geo, col));
-  if (kind === 'beanie') { add(new THREE.SphereGeometry(0.215, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.05, 1).translate(0, 1.7, 0.01), '#c8102e');
-    add(new THREE.CylinderGeometry(0.218, 0.218, 0.07, 16).translate(0, 1.72, 0.01), '#ffd200'); add(new THREE.SphereGeometry(0.06, 8, 6).translate(0, 1.93, 0.01), '#ffd200'); }
-  if (kind === 'cap') { add(new THREE.SphereGeometry(0.21, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.45).translate(0, 1.71, 0.02), '#1e1e22');
-    add(new THREE.BoxGeometry(0.26, 0.025, 0.2).translate(0, 1.76, 0.24), '#1e1e22'); add(new THREE.BoxGeometry(0.08, 0.05, 0.02).translate(0, 1.84, -0.19), '#c8102e'); } // worn backwards
-  if (kind === 'grad') { add(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 14).translate(0, 1.79, 0.02), '#151518');
-    add(new THREE.BoxGeometry(0.5, 0.025, 0.5).rotateY(Math.PI / 4).translate(0, 1.86, 0.02), '#151518');
-    add(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 4).translate(0.24, 1.76, 0.02), '#ffd200'); add(new THREE.SphereGeometry(0.03, 6, 4).translate(0.24, 1.64, 0.02), '#ffd200'); }
-  if (kind === 'crown') { add(new THREE.CylinderGeometry(0.2, 0.19, 0.12, 12, 1, true).translate(0, 1.84, 0.01), '#f2c230');
-    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; add(new THREE.ConeGeometry(0.04, 0.1, 4).translate(Math.sin(a) * 0.19, 1.95, Math.cos(a) * 0.19 + 0.01), '#f2c230'); add(new THREE.SphereGeometry(0.022, 6, 4).translate(Math.sin(a) * 0.2, 1.84, Math.cos(a) * 0.2 + 0.01), k % 2 ? '#c8102e' : '#2f6fd0'); } }
-  if (kind === 'headphones') { add(new THREE.TorusGeometry(0.21, 0.025, 6, 16, Math.PI).translate(0, 1.68, 0.02), '#e6e2da');
-    for (const x of [-0.21, 0.21]) add(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 12).rotateZ(Math.PI / 2).translate(x, 1.66, 0.02), '#e6e2da'); }
-  return g;
-}
 // The student: body, head (with a face) and backpack. parts picks which to build, so the player can animate its
 // head and backpack separately (head about the neck at y 1.5, pack about the shoulders at y 1.42);
 // everyone else gets one merged mesh. `eyes: false` leaves the eyes out (the player's blink on their own mesh).
@@ -40,14 +26,16 @@ function faceGeo(look, add, eyes = true) {
   for (const x of [-0.11, 0.11]) add(new THREE.SphereGeometry(0.026, 6, 4).scale(1, 0.6, 0.4).translate(x, 1.635, -0.16), '#e89a8a');                  // cheeks
 }
 function studentMesh(mat, look = DEFAULT_LOOK, parts = { body: true, head: true, pack: true }, eyes = true) {
-  const P = { ...palette, body: look.hoodie, skin: look.skin, accent: look.pack }, g = [];
+  const fit = look.fit || {}, top = topStyle(fit.top, look);
+  const P = { ...palette, body: top.body, skin: look.skin, accent: look.pack }, g = [];
   const add = (geo, col) => g.push(paint(geo, col));
   if (parts.body) {
-    add(new THREE.CapsuleGeometry(0.27, 0.42, 4, 10).translate(0, 1.18, 0), P.body);              // hoodie
-    add(new THREE.BoxGeometry(0.5, 0.1, 0.32).translate(0, 0.95, 0), P.body);                      // hoodie hem
+    add(new THREE.CapsuleGeometry(0.27, 0.42, 4, 10).translate(0, 1.18, 0), P.body);              // hoodie / jacket
+    add(new THREE.BoxGeometry(0.5, 0.1, 0.32).translate(0, 0.95, 0), P.body);                      // hem
     add(new THREE.TorusGeometry(0.16, 0.05, 6, 12, Math.PI).rotateZ(Math.PI).rotateY(Math.PI / 2).translate(0, 1.45, 0.13), P.body); // hood
     add(new THREE.CylinderGeometry(0.075, 0.085, 0.12, 10).translate(0, 1.5, 0), P.skin);          // neck
-    add(new THREE.BoxGeometry(0.17, 0.12, 0.06).translate(0, 1.32, -0.27), '#f0e6d2');             // chest print
+    if (top.print) add(new THREE.BoxGeometry(0.17, 0.12, 0.06).translate(0, 1.32, -0.27), top.print);   // chest print
+    g.push(...top.extra);
   }
   if (parts.head) {
     add(new THREE.SphereGeometry(0.19, 16, 12).translate(0, 1.66, 0), P.skin);                     // head
@@ -55,23 +43,15 @@ function studentMesh(mat, look = DEFAULT_LOOK, parts = { body: true, head: true,
     add(new THREE.SphereGeometry(0.19, 10, 8, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.3, Math.PI * 0.45).translate(0, 1.66, 0.02), look.hair); // hair at the back
     for (const x of [-0.19, 0.19]) add(new THREE.SphereGeometry(0.035, 6, 5).scale(0.6, 1, 1).translate(x, 1.65, 0.01), P.skin);   // ears
     faceGeo(look, add, eyes);
-    g.push(...hatGeo(look.hat));
+    g.push(...hatGeo(fit.hat || look.hat));
   }
-  if (parts.pack) {
-    if (look.pack === 'shell') {                                                                  // a Testudo shell backpack
-      add(new THREE.SphereGeometry(0.3, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1.1).rotateX(-Math.PI / 2).translate(0, 1.2, 0.26), '#4f6b3a');
-      for (const [x, y] of [[0, 1.2], [-0.13, 1.33], [0.13, 1.33], [-0.13, 1.07], [0.13, 1.07]]) add(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 6).rotateX(Math.PI / 2).translate(x, y, 0.42), '#6f8a4e');
-    } else {
-      add(new THREE.BoxGeometry(0.4, 0.46, 0.2).translate(0, 1.2, 0.3), P.accent);                 // backpack
-      add(new THREE.BoxGeometry(0.3, 0.14, 0.06).translate(0, 1.06, 0.41), '#e0b53a');             // backpack pocket (gold)
-      for (const x of [-0.14, 0.14]) add(new THREE.BoxGeometry(0.05, 0.4, 0.03).translate(x, 1.27, -0.02 + 0.2), '#2b2b2b'); // straps over the shoulders
-    }
-  }
+  if (parts.pack) g.push(...packGeo(fit.pack || (look.pack === 'shell' ? 'shell' : 'pack-plain'), P.accent));
+  if (!g.length) g.push(paint(new THREE.BoxGeometry(0.001, 0.001, 0.001), '#000000'));
   return new THREE.Mesh(mergeGeometries(g), mat);
 }
 
-function scooterMesh(mat) {
-  const L = '#5fcf3a', D = '#2a2d2a', g = [];
+function scooterMesh(mat, skin) {
+  const [L, D] = LIME[skin] || LIME['lime-classic'], g = [];
   const add = (geo, col) => g.push(paint(geo, col));
   add(new THREE.BoxGeometry(0.2, 0.06, 0.95).translate(0, 0.14, 0), L);                          // deck
   add(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 6).rotateX(-0.25).translate(0, 0.62, -0.5), D); // stem
@@ -110,7 +90,8 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     for (const [m, parts] of [[body, { body: true }], [headMesh, { head: true }], [packMesh, { pack: true }]]) { const nb = studentMesh(mat, look, parts, false); m.geometry.dispose(); m.geometry = nb.geometry; }
     legs.forEach(l => { l.geometry.dispose(); l.geometry = paint(new THREE.BoxGeometry(0.15, 0.62, 0.17).translate(0, -0.31, 0), look.pants); });
     feet.forEach(f => { f.geometry.dispose(); f.geometry = paint(new THREE.BoxGeometry(0.16, 0.1, 0.28).translate(0, -0.66, -0.05), look.shoes); });
-    arms.forEach(a => { a.geometry.dispose(); a.geometry = paint(new THREE.BoxGeometry(0.12, 0.55, 0.13).translate(0, -0.275, 0), look.hoodie); });
+    arms.forEach(a => { a.geometry.dispose(); a.geometry = paint(new THREE.BoxGeometry(0.12, 0.55, 0.13).translate(0, -0.275, 0), topStyle(look.fit?.top, look).sleeves); });
+    const fit = look.fit || {}; scooter.geometry.dispose(); scooter.geometry = scooterMesh(mat, fit.lime).geometry; paintWings(wingGear, fit.wings);
     hands.forEach(h => { h.geometry.dispose(); h.geometry = paint(new THREE.SphereGeometry(0.07, 8, 6).translate(0, -0.58, 0), look.skin); });
   }
   legs.forEach((l, i) => l.position.set(i ? 0.11 : -0.11, 0.82, 0));
@@ -139,11 +120,11 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     // a fan of feathers, long white primaries tipped with gold, shorter coverts over the top
     for (let k = 0; k < 6; k++) {
       const len = 0.62 + k * 0.17, a = -0.15 + k * 0.17, col = k > 3 ? '#fff6dc' : '#ffffff';
-      const f = new THREE.Mesh(paint(new THREE.BoxGeometry(len, 0.05, 0.17).translate(len / 2, 0, 0), col), mat); f.rotation.z = sd > 0 ? a : Math.PI - a; feathers.add(f);
-      const tip = new THREE.Mesh(paint(new THREE.BoxGeometry(0.18, 0.055, 0.17).translate(len - 0.06, 0, 0), '#e8b931'), mat); tip.rotation.z = f.rotation.z; feathers.add(tip);
+      const f = new THREE.Mesh(paint(new THREE.BoxGeometry(len, 0.05, 0.17).translate(len / 2, 0, 0), col), mat); f.rotation.z = sd > 0 ? a : Math.PI - a; f.userData.feather = 'p'; feathers.add(f);
+      const tip = new THREE.Mesh(paint(new THREE.BoxGeometry(0.18, 0.055, 0.17).translate(len - 0.06, 0, 0), '#e8b931'), mat); tip.rotation.z = f.rotation.z; tip.userData.feather = 'tip'; feathers.add(tip);
     }
     for (let k = 0; k < 4; k++) { const len = 0.42 + k * 0.08, a = 0.05 + k * 0.2;
-      const f = new THREE.Mesh(paint(new THREE.BoxGeometry(len, 0.07, 0.2).translate(len / 2, 0.03, -0.03), '#f2ead6'), mat); f.rotation.z = sd > 0 ? a : Math.PI - a; feathers.add(f); }
+      const f = new THREE.Mesh(paint(new THREE.BoxGeometry(len, 0.07, 0.2).translate(len / 2, 0.03, -0.03), '#f2ead6'), mat); f.rotation.z = sd > 0 ? a : Math.PI - a; f.userData.feather = 'cov'; feathers.add(f); }
     return pivot;
   });
   const thrust = new THREE.Group(); wingGear.add(thrust);
@@ -214,9 +195,9 @@ export function createPlayer({ camera, dom, heightAt, buildings }) {
     const root = new THREE.Group(), fig = new THREE.Group(); root.add(fig);
     fig.add(new THREE.Mesh(studentMesh(mat, look).geometry, mat));
     const lg = [0, 1].map(i => { const l = new THREE.Mesh(paint(new THREE.BoxGeometry(0.15, 0.62, 0.17).translate(0, -0.31, 0), look.pants), mat); l.add(new THREE.Mesh(paint(new THREE.BoxGeometry(0.16, 0.1, 0.28).translate(0, -0.66, -0.05), look.shoes), mat)); l.position.set(i ? 0.11 : -0.11, 0.82, 0); fig.add(l); return l; });
-    const am = [0, 1].map(i => { const a = new THREE.Mesh(paint(new THREE.BoxGeometry(0.12, 0.55, 0.13).translate(0, -0.275, 0), look.hoodie), mat); a.add(new THREE.Mesh(paint(new THREE.SphereGeometry(0.07, 8, 6).translate(0, -0.58, 0), look.skin), mat)); a.position.set(i ? 0.33 : -0.33, 1.42, 0); fig.add(a); return a; });
-    const sc = scooterMesh(mat); sc.visible = false; root.add(sc);
-    const wg = wingGear.clone(true); wg.visible = false; fig.add(wg);
+    const am = [0, 1].map(i => { const a = new THREE.Mesh(paint(new THREE.BoxGeometry(0.12, 0.55, 0.13).translate(0, -0.275, 0), topStyle(look.fit?.top, look).sleeves), mat); a.add(new THREE.Mesh(paint(new THREE.SphereGeometry(0.07, 8, 6).translate(0, -0.58, 0), look.skin), mat)); a.position.set(i ? 0.33 : -0.33, 1.42, 0); fig.add(a); return a; });
+    const sc = scooterMesh(mat, look.fit?.lime); sc.visible = false; root.add(sc);
+    const wg = wingGear.clone(true); wg.visible = false; fig.add(wg); wg.traverse(o => { if (o.userData?.feather) o.userData.own = false; }); paintWings(wg, look.fit?.wings);
     wg.traverse(o => { if (o.isPoints) o.visible = false; }); wg.children.forEach(c => { c.scale.setScalar(1); });
     const cc = car.clone(true); cc.position.set(0, 0, 0); cc.rotation.set(0, 0, 0); cc.visible = false; root.add(cc);
     let ph = 0, mode = 'walk';

@@ -1,24 +1,7 @@
 // config.js: the numbers and names that make the game. Edit freely.
 
-// Levels: name and total XP needed to reach it. Add more names here when you think of them.
-export const LEVELS = [
-  { name: 'Freshman', xp: 0 },
-  { name: 'Sophomore', xp: 120 },
-  { name: 'Junior', xp: 300 },
-  { name: 'Senior', xp: 550 },
-  { name: 'Super Senior', xp: 900 },
-  { name: 'Ultra Senior', xp: 1350 },
-  { name: 'Señor Senior', xp: 1900 },
-  { name: 'Grad Student', xp: 2600 },
-  { name: 'Teaching Assistant', xp: 3400 },
-  { name: 'PhD Candidate', xp: 4300 },
-  { name: 'Professor', xp: 5300 },
-  { name: 'Dean', xp: 6500 },
-  { name: 'University President', xp: 8000 },
-  { name: 'Testudo Legend', xp: 10000 },
-];
-// Past the last named level, every `NEXT_STEP` XP adds a numbered level: "Testudo Legend II", "III", ...
-export const NEXT_STEP = 2000;
+// Levels live in server/src/shared.js (the server reads them too, so both agree on who is what level).
+export { LEVELS, NEXT_STEP } from '../../server/src/shared.js';
 
 export const XP = {
   rubNose: 15,          // every rub of Testudo's nose (rub as much as you like)

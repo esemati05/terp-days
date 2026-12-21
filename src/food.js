@@ -35,7 +35,7 @@ export function createFood({ player, game, records, emotes }) {
     $('food-energy').textContent = performance.now() < fullUntil ? "You're still full. Eat anyway, but it won't count for XP." : 'Every meal is worth a little XP.';
   }
   function eat(where, [e, n, en, , fx]) {
-    S.meals = (S.meals || 0) + 1;
+    S.meals = (S.meals || 0) + 1; game.onEat?.(where);
     if (fx === 'coffee') boostUntil = performance.now() + 120000 * (player.state.coffeeMult || 1);
     game.closeAll(); emotes.show({ get head() { return [player.pos.x, player.pos.y + 2.1, player.pos.z]; } }, 'emoji:😋');
     const now = performance.now();
