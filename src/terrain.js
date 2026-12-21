@@ -93,13 +93,14 @@ export function buildTerrain(field, groundTex) {
       varying vec3 vWorld, vN;
       void main() { vWorld = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */`${LIGHT}${FOG}
-      uniform sampler2D uMap; uniform vec4 uRect; uniform vec3 uEdge; uniform vec4 uHoles[2];   // holes: sunken courts modelled as geometry (x0, z0, x1, z1)
+      uniform sampler2D uMap; uniform vec4 uRect; uniform vec3 uEdge; uniform vec4 uHoles[2]; uniform float uWet;   // holes: sunken courts modelled as geometry (x0, z0, x1, z1)
       varying vec3 vWorld, vN;
       void main() {
         for (int i = 0; i < 2; i++) if (vWorld.x > uHoles[i].x && vWorld.x < uHoles[i].z && vWorld.z > uHoles[i].y && vWorld.z < uHoles[i].w) discard;
         vec2 uv = (vWorld.xz - uRect.xy) / uRect.zw;
         bool off = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
         vec3 albedo = off ? uEdge : texture2D(uMap, vec2(uv.x, 1.0 - uv.y)).rgb;
+        albedo *= 1.0 - 0.18 * uWet;                                  // wet after rain
         vec3 nn = normalize(vN);
         gl_FragColor = vec4(fog(twoTone(albedo, nn, shadowAt(vWorld, nn)), vWorld), 1.0);
         #include <colorspace_fragment>

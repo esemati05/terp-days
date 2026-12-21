@@ -29,6 +29,11 @@ import { createFood } from './food.js';
 import { createInteriors } from './interiors.js';
 import { createGameDay } from './gameday.js';
 import { createPerksPlus } from './perksplus.js';
+import { createAudio } from './audio.js';
+import { createUI } from './ui.js';
+import { buildRoads } from './roads.js';
+import { createCelebrate } from './celebrate.js';
+import { createEggs, EGG_SPOTS } from './eggs.js';
 import { NET_URL } from './netconfig.js';
 import { toPts, inside, area } from './geom.js';
 
@@ -96,6 +101,7 @@ async function main() {
   bar(0.6, 'Laying the brick paths…'); await tick();
   const ground = paintGround(data, field, renderer);
   const terrainMesh = buildTerrain(field, ground.texture); scene.add(terrainMesh);
+  const roads = buildRoads({ data, heightAt, mobile }); scene.add(roads.mesh);   // crisp roads, markings, crosswalks and concrete walks
   const landmarks = buildLandmarks(buildings.records, heightAt);
   const umd = buildUMD({ data, records: buildings.records, heightAt });
   if (umd.holes) umd.holes.forEach((h, i) => terrainMesh.children[0].material.uniforms.uHoles.value[i].set(...h));
@@ -105,7 +111,8 @@ async function main() {
   for (const t of umd.texts || []) { t.layers.set(1); scene.add(t); }
 
   bar(0.8, 'Turning the leaves orange…'); await tick();
-  const trees = buildTrees(data, heightAt, buildings, ground, mallTrees(data, plan), umd.trees || [], umd.clear || []);
+  const eggClear = [[EGG_SPOTS.cave[0] - 13, EGG_SPOTS.cave[1] - 13, EGG_SPOTS.cave[0] + 13, EGG_SPOTS.cave[1] + 13], [EGG_SPOTS.summit[0] - 3, EGG_SPOTS.summit[1] - 3, EGG_SPOTS.summit[0] + 3, EGG_SPOTS.summit[1] + 3], [EGG_SPOTS.cs[0] - 4, EGG_SPOTS.cs[1] - 4, EGG_SPOTS.cs[0] + 4, EGG_SPOTS.cs[1] + 4]];
+  const trees = buildTrees(data, heightAt, buildings, ground, mallTrees(data, plan), umd.trees || [], (umd.clear || []).concat(eggClear));
   buildings.treePoints = trees.points;
   const sky = buildSky();
   const leaves = createLeaves(mobile ? 140 : 260);
@@ -151,6 +158,11 @@ async function main() {
   indoorFloor = interiors.floorAt;
   const gameday = createGameDay({ scene, data, player, game, records: buildings.records, heightAt: walkOut, day, races, mobile, food });
   const perksPlus = createPerksPlus({ scene, camera, player, game, perks, day, gameday, interiors, npcs, emotes, mobile });
+  player.setLookProvider(() => { const p = player.pos, out = []; for (const q of npcs.people) if (Math.abs(q.x - p.x) < 8 && Math.abs(q.z - p.z) < 8) out.push([q.x, (q.y ?? p.y) + 1.6, q.z]); return out; });
+  const audio = createAudio({ player, game, day, ground, npcs, interiors, camera });
+  const ui = createUI({ game, audio, touch: document.body.classList.contains('touch') });
+  const celebrate = createCelebrate({ game, player, camera });
+  const eggs = createEggs({ scene, player, game, heightAt: walkAt, records: buildings.records, interiors, day, emotes, camera });
   installTouch(canvas);
 
   const named = data.areas.filter(a => a.name).map(a => ({ name: a.name, rings: a.rings.map(toPts) })).map(a => ({ ...a, size: Math.abs(area(a.rings[0])) })).sort((a, b) => a.size - b.size);
@@ -180,7 +192,8 @@ async function main() {
       camera.position.set(orbit.x + Math.sin(a) * r, orbit.y + 12 + Math.sin(clock * 0.1) * 3, orbit.z + Math.cos(a) * r);
       camera.lookAt(orbit);
     }
-    extras.update(dt); perks.update(dt); net.update(dt, clock); races.update(dt, clock); if (!titleOn) food.update(dt); interiors.update(dt, clock); gameday.update(dt, clock); perksPlus.update(dt, clock); if (interiors.inside) day.rain.visible = false;
+    extras.update(dt); perks.update(dt); net.update(dt, clock); races.update(dt, clock); if (!titleOn) food.update(dt); interiors.update(dt, clock); gameday.update(dt, clock); perksPlus.update(dt, clock); audio.update(dt); celebrate.update(); eggs.update(dt, clock);
+    U.uWet.value = day.clock.weather === 'drizzle' ? Math.min(1, U.uWet.value + dt / 25) : Math.max(0, U.uWet.value - dt / 90);   // streets get wet, then dry if (interiors.inside) day.rain.visible = false;
     const fc = extras.photoCam() || window.toolkit?.freeCam;
     if (fc) { camera.position.set(...fc.pos); camera.lookAt(...fc.at); }
     sky.update(camera.position); trees.update(camera.position);
@@ -197,7 +210,7 @@ async function main() {
   };
   const info = { name, buildings: buildings.stats, landmarks: { ...landmarks.stats, umdTriangles: umd.triangles, found: Object.fromEntries(Object.entries(umd.place).map(([k, v]) => [k, v?.name || (Array.isArray(v) ? v.map(Math.round) : null)])) }, trees: trees.stats, testudo: [T.x, T.z].map(Math.round), spawn: spawn.map(Math.round) };
   installDebug({ renderer, frame, player, heightAt, info });
-  window.toolkit.game = game; window.toolkit.day = day; window.toolkit.extras = extras; window.toolkit.perks = perks; window.toolkit.net = net; window.toolkit.races = races; window.toolkit.food = food; window.toolkit.interiors = interiors; window.toolkit.gameday = gameday; window.toolkit.perksPlus = perksPlus; window.toolkit.buildings = buildings; window.toolkit.field = field; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
+  window.toolkit.game = game; window.toolkit.day = day; window.toolkit.extras = extras; window.toolkit.perks = perks; window.toolkit.net = net; window.toolkit.races = races; window.toolkit.food = food; window.toolkit.interiors = interiors; window.toolkit.gameday = gameday; window.toolkit.perksPlus = perksPlus; window.toolkit.audio = audio; window.toolkit.ui = ui; window.toolkit.celebrate = celebrate; window.toolkit.eggs = eggs; window.toolkit.U = U; window.toolkit.roads = roads.stats; window.toolkit.buildings = buildings; window.toolkit.field = field; window.toolkit.umd = umd; window.toolkit.npcs = npcs; window.toolkit.plan = plan; window.toolkit.splashes = splashes; window.toolkit.emotes = emotes;
   window.toolkit.start = () => startPlay();
   // Match a Google Earth web camera (…/@lat,lon,alt a,dist d,fov y,heading h,tilt t) for side-by-side comparisons.
   window.toolkit.earth = (lat, lon, dist, heading, tilt, fovY = 35, lift = 0) => {

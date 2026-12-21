@@ -175,7 +175,7 @@ export function createExtras({ scene, camera, canvas, renderNow, player, game, n
   }
   function checkAch() {
     const s = STATS(S); S.ach = S.ach || [];
-    for (const a of ACH) if (!S.ach.includes(a.id) && a.test(s, S)) { S.ach.push(a.id); game.save(); game.toast(`${a.icon} Achievement: ${a.name}`, 'legendary'); setTimeout(() => game.gain(50, 'Achievement'), 600); }
+    for (const a of ACH) if (!S.ach.includes(a.id) && a.test(s, S)) { S.ach.push(a.id); game.save(); if (game.celebrate) game.celebrate({ icon: a.icon, kicker: 'Achievement unlocked', title: a.name, text: a.text, kind: 'ach', sound: 'found' }); else game.toast(`${a.icon} Achievement: ${a.name}`, 'legendary'); setTimeout(() => game.gain(50, 'Achievement'), 600); }
   }
   function renderJournal() {
     const D = daily();

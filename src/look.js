@@ -54,7 +54,7 @@ export const U = {
   uSunDir: { value: sunDir() }, uSunTint: { value: v3(palette.sunTint) }, uShadeMul: { value: v3(palette.shadeMul) },
   uBounce: { value: v3(palette.bounce) }, uHorizon: { value: lin(palette.horizon) }, uHorizonSun: { value: lin(palette.horizonSun) },
   uFog: { value: new THREE.Vector4(...palette.fog) }, uFogDesat: { value: palette.fogDesat },
-  uGrade: { value: v3(palette.grade) }, uLift: { value: v3(palette.lift) }, uTime: { value: 0 },
+  uGrade: { value: v3(palette.grade) }, uLift: { value: v3(palette.lift) }, uTime: { value: 0 }, uWet: { value: 0 },
   uShadowMap: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowTexel: { value: 1 / 2048 },
   uNight: { value: 0 }, uSkyTop: { value: lin(palette.skyTop) }, uSkyMid: { value: lin(palette.skyMid) }, uSunColor: { value: lin(palette.sun) },
 };

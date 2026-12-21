@@ -54,11 +54,11 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
     const before = levelFor(S.xp).idx;
     if (n > 0 && api.xpMult > 1) n = Math.round(n * api.xpMult);   // Professor's tenure, the Legend's aura
     S.xp += n; save();
-    toast(`+${n} XP · ${why}`, 'xp');
+    toast(`+${n} XP · ${why}`, 'xp'); api.onGain?.(n, why);
     const L = levelFor(S.xp);
     if (L.idx > before) {
-      $('levelup-name').textContent = L.name; $('levelup').classList.remove('show'); void $('levelup').offsetWidth; $('levelup').classList.add('show');
-      chime('level');
+      if (api.onLevelUp) api.onLevelUp(L);
+      else { $('levelup-name').textContent = L.name; $('levelup').classList.remove('show'); void $('levelup').offsetWidth; $('levelup').classList.add('show'); chime('level'); }
     } else chime('xp');
     hud(); checkTasks();
   }
@@ -198,8 +198,15 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
       return;
     }
     if (target.kind === 'testudo') {
-      const p = player.pos; player.face(Math.atan2(-(T.nose[0] - p.x), -(T.nose[2] - p.z)));
-      player.state.rub = 1.2; chime('rub');
+      // step up to arm's length from the nose, face it, and rub it with the hand (player.js reaches for rubTarget)
+      // stand square in front of him (outside the pedestal), the right shoulder in line with the nose
+      const p = player.pos, nx = T.nose[0] - T.x, nz = T.nose[2] - T.z, nl = Math.hypot(nx, nz) || 1, ux = nx / nl, uz = nz / nl;
+      const yaw = Math.atan2(ux, uz);                         // facing back toward the statue (-n)
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw);          // the player's local +x (right arm side) in the world
+      p.x = T.x + ux * 1.42 - rx * 0.33; p.z = T.z + uz * 1.42 - rz * 0.33;
+      player.face(yaw);
+      player.state.rubTarget = new THREE.Vector3(...T.nose);
+      player.state.rub = 1.6; chime('rub');
       setTimeout(() => { S.rubs++; S.rubAt = now(); gain(XP.rubNose, "Rubbed Testudo's nose"); if (S.rubs % 10 === 0) toast(`🐢 ${S.rubs} nose rubs. Testudo is very lucky now.`); }, 1200);
     }
   }
@@ -381,7 +388,7 @@ export function createGame({ scene, data, player, heightAt, buildings, umd, spaw
 
   hud(); checkTasks();
   const api = {
-    update, state: S, toast, gain, lose, save, mountLime, level: () => levelFor(S.xp), levelName: xp => levelFor(xp).name, xpMult: 1, extra, open, closeAll, chime,
+    update, state: S, toast, gain, lose, save, mountLime, act: () => act(), level: () => levelFor(S.xp), levelName: xp => levelFor(xp).name, xpMult: 1, extra, open, closeAll, chime,
     progressOf: progress, riding: () => riding,
     markers: () => ({ items: items.filter(o => !o.it.hidden).map(o => [o.x, o.z]), limes: limes.filter(l => l !== riding).map(l => [l.x, l.z]), testudo: [T.x, T.z] }),
     welcome() { if (!S.welcomed) { S.welcomed = true; save(); setTimeout(() => toast(document.body.classList.contains('touch') ? '📕 You have your textbook. Tap 📕 to read it.' : '📕 You have your textbook. Press B to read it.'), 1200); setTimeout(() => toast("🐢 Testudo is waiting in front of McKeldin."), 4000); } },

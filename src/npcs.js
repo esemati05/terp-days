@@ -33,6 +33,9 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
     arm: mergeGeometries([tinted(new THREE.BoxGeometry(0.11, 0.52, 0.12).translate(0, -0.26, 0), '#ffffff', 1),
                           tinted(new THREE.SphereGeometry(0.065, 6, 4).translate(0, -0.55, 0), '#d9a47e', 0)]),
     bag: tinted(new THREE.BoxGeometry(0.36, 0.42, 0.18).translate(0, 1.2, 0.28), '#ffffff', 1),
+    // a face: eyes, brows and a small smile (not tinted)
+    face: mergeGeometries([...[-0.062, 0.062].map(x => tinted(new THREE.SphereGeometry(0.027, 6, 5).scale(1, 1.25, 0.55).translate(x, 1.665, -0.163), '#2a1d18', 0)),
+      tinted(new THREE.TorusGeometry(0.034, 0.008, 3, 8, Math.PI * 0.8).rotateZ(Math.PI * 1.1).translate(0, 1.6, -0.17), '#8a3f33', 0)]),
     long: mergeGeometries([tinted(new THREE.BoxGeometry(0.34, 0.5, 0.12).translate(0, 1.47, 0.12), '#ffffff', 1), tinted(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 1.66, 0.02), '#ffffff', 1)]),
   };
   const people = [];
@@ -191,12 +194,12 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
 
   // ---- instanced meshes
   const N = people.length, M = {};
-  for (const k of ['torso', 'head', 'hair', 'bag', 'long']) { M[k] = new THREE.InstancedMesh(parts[k], mat, N); }
+  for (const k of ['torso', 'head', 'hair', 'bag', 'long', 'face']) { M[k] = new THREE.InstancedMesh(parts[k], mat, N); }
   M.leg = new THREE.InstancedMesh(parts.leg, mat, N * 2); M.arm = new THREE.InstancedMesh(parts.arm, mat, N * 2);
   M.book = new THREE.InstancedMesh(tinted(new THREE.BoxGeometry(0.3, 0.04, 0.22), '#ffffff', 1), mat, N);
   const col = new THREE.Color();
   people.forEach((p, i) => {
-    M.torso.setColorAt(i, col.set(p.colors.torso)); M.head.setColorAt(i, col.set(p.colors.head)); M.hair.setColorAt(i, col.set(p.colors.hair)); M.long.setColorAt(i, col.set(p.colors.hair));
+    M.torso.setColorAt(i, col.set(p.colors.torso)); M.face.setColorAt(i, col.set('#ffffff')); M.head.setColorAt(i, col.set(p.colors.head)); M.hair.setColorAt(i, col.set(p.colors.hair)); M.long.setColorAt(i, col.set(p.colors.hair));
     M.bag.setColorAt(i, col.set(p.colors.bag)); M.book.setColorAt(i, col.set(pick(['#b23a2e', '#2f4f7a', '#e8e0cc', '#3d6b4a'], r)));
     for (const s of [0, 1]) { M.leg.setColorAt(i * 2 + s, col.set(p.colors.pants)); M.arm.setColorAt(i * 2 + s, col.set(p.colors.torso)); }
   });
@@ -463,7 +466,7 @@ export function createNPCs({ scene, data, plan, walkAt, ground, buildings, mobil
       if (p.lie) { e.set(-Math.PI / 2, p.yaw, 0, 'YXZ'); q.setFromEuler(e); base.compose(v.set(p.x, p.y + 0.24, p.z), q, one); base.multiply(loc.makeTranslation(0, -1.0, 0)); } // on their stomach
       else { q.setFromAxisAngle(v.set(0, 1, 0), p.yaw); base.compose(v.set(p.x, p.y + p.bob, p.z), q, one);
         if (p.lean) base.multiply(loc.makeTranslation(0, 0.9, 0)).multiply(m4.makeRotationX(-p.lean)).multiply(loc.makeTranslation(0, -0.9, 0)); }
-      M.torso.setMatrixAt(i, base); M.head.setMatrixAt(i, base); M.hair.setMatrixAt(i, base); M.long.setMatrixAt(i, p.fem ? base : m4.makeScale(0, 0, 0));
+      M.torso.setMatrixAt(i, base); M.head.setMatrixAt(i, base); M.face.setMatrixAt(i, base); M.hair.setMatrixAt(i, base); M.long.setMatrixAt(i, p.fem ? base : m4.makeScale(0, 0, 0));
       if (p.hasBag) M.bag.setMatrixAt(i, base); else M.bag.setMatrixAt(i, m4.makeScale(0, 0, 0));
       for (const s of [0, 1]) {
         e.set(p.legs[s], 0, 0); loc.compose(v.set(s ? 0.11 : -0.11, 0.86, 0), q.setFromEuler(e), one); M.leg.setMatrixAt(i * 2 + s, m4.multiplyMatrices(base, loc));

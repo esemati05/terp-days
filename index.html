@@ -131,7 +131,7 @@
   #stick, #tbtns { display: none; }
   body.touch #stick { display: block; position: fixed; z-index: 6; left: 26px; bottom: 30px; width: 124px; height: 124px; border-radius: 50%; background: rgb(244 234 213 / .25); border: 2px solid rgb(244 234 213 / .55); touch-action: none; }
   body.touch #stick .knob { position: absolute; left: 37px; top: 37px; width: 50px; height: 50px; border-radius: 50%; background: rgb(244 234 213 / .85); }
-  body.touch #tbtns { display: flex; position: fixed; z-index: 6; right: 14px; bottom: 178px; flex-direction: column; gap: 10px; }
+  body.touch #tbtns { display: flex; position: fixed; z-index: 6; right: 14px; bottom: 86px; flex-direction: column; gap: 10px; }
   body.touch #act.show { display: block; width: 74px; height: 74px; font-size: 32px; background: var(--red); color: var(--paper); }
   body.touch.run #t-run { background: var(--gold); }
   body.touch #hint { display: none; }
@@ -232,6 +232,69 @@
   .perkrow .pi { font-size: 26px; text-align: center; } .perkrow p { margin: 2px 0 0; font-size: 13px; } .perkrow .hint { margin-left: 8px; font-size: 12px; }
   .perkrow.locked { opacity: .5; } .perkrow button small { opacity: .6; margin-left: 4px; }
   .telelist { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; } .telelist button { padding: 10px; text-align: left; border: 0; border-radius: 10px; background: rgb(255 253 246 / .9); cursor: pointer; font: inherit; }
+
+  /* ---- the dock and the quick menu */
+  #buttons { gap: 8px; padding: 7px; border-radius: 22px; background: rgb(244 234 213 / .78); backdrop-filter: blur(6px); box-shadow: 0 6px 22px rgb(40 20 10 / .25); }
+  #buttons button.dk { width: 48px; height: 48px; border-radius: 15px; background: transparent; box-shadow: none; display: grid; place-items: center; color: var(--ink); transition: background .15s, transform .15s; }
+  #buttons button.dk svg { width: 25px; height: 25px; }
+  #buttons button.dk:hover { background: rgb(59 42 32 / .08); transform: translateY(-2px); }
+  #buttons button.dk.menu.on { background: var(--ink); color: var(--paper); }
+  #buttons button.dk small { bottom: 1px; right: 1px; font: 600 9px/1.4 system-ui; background: rgb(59 42 32 / .78); }
+  #quickmenu { right: 14px; bottom: 84px; width: 320px; padding: 10px; border-radius: 20px; background: rgb(244 234 213 / .94); backdrop-filter: blur(8px); box-shadow: 0 14px 40px rgb(40 20 10 / .35);
+    opacity: 0; transform: translateY(14px) scale(.97); transform-origin: bottom right; pointer-events: none; transition: opacity .18s, transform .22s cubic-bezier(.2,.9,.3,1.2); }
+  #quickmenu.open { opacity: 1; transform: none; pointer-events: auto; }
+  .qgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .qitem { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border: 0; border-radius: 12px; background: rgb(255 253 246 / .7); text-align: left; font-size: 14px; }
+  .qitem:hover { background: #fff; } .qitem[hidden] { display: none; }
+  .qitem .ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--ink); color: var(--paper); flex: none; } .qitem .ic svg { width: 18px; height: 18px; }
+  .qitem .lb { flex: 1; line-height: 1.15; } .qitem kbd, #controls-list kbd { font: 600 11px/1 system-ui; padding: 4px 6px; border-radius: 6px; background: rgb(59 42 32 / .1); }
+  #hint { transition: opacity 1.2s; } #hint.faded { opacity: 0; pointer-events: none; }
+  #controls-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; } #controls-list div { display: flex; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid rgb(59 42 32 / .08); }
+  #controls-list kbd { min-width: 64px; text-align: center; font-size: 12px; padding: 6px 8px; }
+  .slider { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 12px; margin: 12px 0; } .slider input { accent-color: var(--red); width: 100%; }
+  .check { display: flex; gap: 8px; align-items: center; margin: 14px 0 6px; }
+  /* ---- the journal, tabbed */
+  #journal .tabs { display: flex; gap: 4px; margin: 6px 0 12px; border-bottom: 1px solid rgb(59 42 32 / .12); }
+  #journal .tabs button { border: 0; background: none; padding: 8px 12px; font-size: 15px; border-bottom: 2px solid transparent; margin-bottom: -1px; opacity: .65; }
+  #journal .tabs button.on { opacity: 1; border-color: var(--red); color: var(--red); }
+  #journal .pane[hidden] { display: none; } #journal .cols.one { grid-template-columns: 1fr; }
+  #journal li { font-size: 15px; }
+  /* ---- the title card */
+  .titlepanel { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 20px; background: rgb(43 24 14 / .55); backdrop-filter: blur(6px); box-shadow: 0 10px 40px rgb(0 0 0 / .3); min-width: 300px; }
+  .titlepanel .cont { font-size: 14px; color: var(--paper2); } .titlepanel .cont b { color: var(--gold); font-weight: normal; }
+  .titlepanel .namebox { position: static !important; transform: none !important; margin: 0 !important; display: flex; flex-direction: column; gap: 5px; }
+  .titlepanel .namebox label { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
+  .titlepanel .namebox input { width: 100%; box-sizing: border-box; padding: 11px 14px; border-radius: 12px; border: 1px solid rgb(244 234 213 / .3); background: rgb(244 234 213 / .12); color: var(--paper); font: 17px var(--font); }
+  .titlepanel .menu .btn { padding: 12px 30px; font-size: 18px; }
+  body.touch #buttons { flex-wrap: nowrap; max-width: none; gap: 3px; padding: 5px; } body.touch #buttons button.dk { width: 42px; height: 42px; }
+  body.touch #quickmenu { width: calc(100vw - 28px); max-width: 360px; bottom: 74px; }
+
+  /* ---- celebrations */
+  #banners { position: fixed; top: 22px; left: 50%; transform: translateX(-50%); z-index: 45; pointer-events: none; }
+  .banner { position: relative; display: flex; gap: 16px; align-items: center; min-width: 340px; max-width: min(560px, 92vw); padding: 16px 24px 16px 18px; border-radius: 22px; overflow: hidden;
+    background: linear-gradient(135deg, #3b2a20, #5a3a26); color: var(--paper); box-shadow: 0 18px 50px rgb(20 10 5 / .45), inset 0 0 0 1.5px rgb(224 181 58 / .55);
+    transform: translateY(-140%) scale(.9); opacity: 0; transition: transform .6s cubic-bezier(.18,1.35,.4,1), opacity .4s; }
+  .banner.in { transform: none; opacity: 1; } .banner.out { transform: translateY(-40px) scale(.96); opacity: 0; transition: transform .5s ease-in, opacity .5s; }
+  .banner .bicon { font-size: 42px; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 18px; background: radial-gradient(circle at 35% 30%, #ffe9a6, #e0b53a 60%, #a8741a); box-shadow: 0 4px 14px rgb(0 0 0 / .3); animation: bob 1.6s ease-in-out infinite; flex: none; }
+  .banner.level .bicon { background: radial-gradient(circle at 35% 30%, #ff8a8a, #e21833 60%, #8f0e1f); }
+  .banner.found .bicon { background: radial-gradient(circle at 35% 30%, #b8f3ff, #3aa0d8 60%, #1d5a8a); }
+  .banner .bkick { font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--gold); }
+  .banner .btitle { font-size: 26px; line-height: 1.1; margin-top: 2px; } .banner .bdesc { font-size: 14px; opacity: .85; margin-top: 4px; }
+  .banner .shine { position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 240 200 / .22) 50%, transparent 65%); transform: translateX(-100%); animation: shine 1.4s .5s ease-out; }
+  @keyframes shine { to { transform: translateX(100%); } } @keyframes bob { 50% { transform: translateY(-4px) rotate(-4deg); } }
+  #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 44; }
+  #floaters { position: fixed; inset: 0; pointer-events: none; z-index: 8; }
+  .floater { position: absolute; transform: translate(-50%, 0); font: 700 16px/1 system-ui; color: #ffd76a; text-shadow: 0 2px 6px rgb(40 20 10 / .7), 0 0 2px #3b2a20; animation: floatup 1.6s cubic-bezier(.2,.8,.3,1) forwards; }
+  .floater.big { font-size: 22px; color: #ffe9a6; }
+  @keyframes floatup { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.7); } 15% { opacity: 1; transform: translate(-50%, -6px) scale(1.08); } 100% { opacity: 0; transform: translate(-50%, -70px) scale(1); } }
+  #titlecard { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 46; text-align: center; color: var(--paper); pointer-events: none; opacity: 0; }
+  #titlecard.on { animation: tcard 2.4s ease forwards; }
+  #titlecard .tc-k { font-size: 13px; letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
+  #titlecard .tc-t { font-size: clamp(34px, 6vw, 60px); text-shadow: 0 4px 24px rgb(0 0 0 / .6); }
+  #titlecard .tc-t::after { content: ''; display: block; height: 2px; margin: 10px auto 0; width: 0; background: var(--gold); animation: tline 1.2s .3s ease forwards; }
+  @keyframes tcard { 0% { opacity: 0; letter-spacing: .12em; } 18% { opacity: 1; letter-spacing: .02em; } 75% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes tline { to { width: 60%; } }
+  body.touch .banner { min-width: 0; padding: 12px 16px; } body.touch .banner .bicon { width: 50px; height: 50px; font-size: 32px; } body.touch .banner .btitle { font-size: 21px; }
 </style>
 </head>
 <body>
@@ -320,6 +383,13 @@
 <div id="fade"></div><div id="placechip" class="hud" hidden></div>
 <div id="ftgame" class="modal"><div class="card ftcard"><button class="close" aria-label="Close">×</button><h2>🏀 Xfinity Center free throws</h2><p class="hint">Ten shots. The green zone shrinks every time you score.</p><canvas id="ftcanvas" width="420" height="460"></canvas></div></div>
 <div id="perkspanel" class="modal"><div class="card"><button class="close" aria-label="Close">×</button><h2>✨ Perks</h2><p class="hint">Every level unlocks something. Earn XP to climb from Freshman to Testudo Legend.</p><div id="perks-list"></div></div></div>
+<div id="controls" class="modal"><div class="card"><button class="close" aria-label="Close">×</button><h2>Controls</h2><div id="controls-list"></div></div></div>
+<div id="soundmenu" class="modal"><div class="card"><button class="close" aria-label="Close">×</button><h2>Sound &amp; music</h2>
+  <label class="slider"><span>🎵 Music</span><input type="range" id="vol-music" min="0" max="100"></label>
+  <label class="slider"><span>🍃 Campus ambience</span><input type="range" id="vol-amb" min="0" max="100"></label>
+  <label class="slider"><span>🔔 Effects</span><input type="range" id="vol-sfx" min="0" max="100"></label>
+  <label class="check"><input type="checkbox" id="vol-mute"> Mute everything</label>
+  <p class="hint">Everything you hear is synthesized live: the birds, the crowd, the chapel bells and the music.</p></div></div>
 <div id="food" class="modal"><div class="card"><button class="close" aria-label="Close">×</button><h2 id="food-title">Dining</h2><p class="hint" id="food-energy"></p><div id="food-items"></div></div></div>
 <div id="races" class="modal"><div class="card"><button class="close" aria-label="Close">×</button><h2>Races</h2><div id="races-body"></div></div></div>
 <div id="wardrobe" class="modal"><div class="card"><button class="close" aria-label="Close">×</button>

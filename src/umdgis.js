@@ -18,7 +18,7 @@ export function applyUMDGIS(data, gis) {
   const KIND = { brick: 'brick', stone: 'stone', asphalt: 'asphalt', gravel: 'gravel', concrete: 'concrete' };
   for (const p of gis.paving) {
     const k = p.u === 'stairs' ? 'stairs' : p.u === 'crosswalk' ? 'crosswalk' : (p.u === 'street' || p.u === 'parking') && p.s !== 'brick' ? 'asphalt' : KIND[p.s] || 'concrete';
-    data.areas.push({ k, rings: p.r, umd: true });
+    data.areas.push({ k, rings: p.r, umd: true, use: p.u });
   }
   for (const w of gis.water || []) data.areas.push({ k: 'water', rings: w.r, umd: true });
   for (const f of gis.fields || []) if (/athletic field|tennis|basketball|volleyball|greens|fairway/.test(f.k)) data.areas.push({ k: /volleyball/.test(f.k) ? 'sand' : /tennis|basketball/.test(f.k) ? 'court' : 'pitch', rings: f.r, umd: true });

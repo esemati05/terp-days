@@ -53,7 +53,7 @@ export function createNet({ scene, player, game, emotes, url, getName }) {
   function later() { setTimeout(connect, retry); retry = Math.min(20000, retry * 1.8); }
   connect();
 
-  api.sendEmote = k => { if (!EMOTES[k]) return; emotes.show({ get head() { return [player.pos.x, player.pos.y + 2.1, player.pos.z]; } }, 'emoji:' + EMOTES[k]); if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'e', k })); };
+  api.sendEmote = k => { if (!EMOTES[k]) return; if (k === 'wave') player.wave?.(); emotes.show({ get head() { return [player.pos.x, player.pos.y + 2.1, player.pos.z]; } }, 'emoji:' + EMOTES[k]); if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'e', k })); };
   api.rename = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'hello', name: getName(), look: S.look })); };
 
   // the emote wheel: V or the 😀 button

@@ -45,7 +45,7 @@ export function createPerksPlus({ scene, camera, player, game, perks, day, gamed
   function teleport([name, x, z, back = 0]) {
     if (interiors.inside) interiors.leave();
     if (player.driving) perks.car(false);
-    const f = $('fade'); f.classList.add('on');
+    const f = $('fade'); f.classList.add('on'); game.titleCard?.(name.replace(/^\S+ /, ''), 'Teleporting to');
     setTimeout(() => { player.stand?.(); player.go(x, z + back); f.classList.remove('on'); game.toast(`🌀 Teleported: ${name.replace(/^\S+ /, '')}`); S.teleports = (S.teleports || 0) + 1; game.save(); }, 400);
   }
   // ------------------------------------------------------------------ Weather Wand

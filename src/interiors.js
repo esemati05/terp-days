@@ -234,7 +234,7 @@ export function createInteriors({ scene, player, game, records, heightAt, food, 
   }
   // ------------------------------------------------------------------ entering and leaving
   let inside = null, back = null, fade = $('fade');
-  function fadeTo(fn) { fade.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => fade.classList.remove('on'), 60); }, 380); }
+  function fadeTo(fn, title, kicker) { fade.classList.add('on'); if (title) game.titleCard?.(title, kicker); setTimeout(() => { fn(); setTimeout(() => fade.classList.remove('on'), 60); }, 380); }
   function enter(id, door) {
     const r = rooms[id]; if (!r) return;
     fadeTo(() => {
@@ -243,7 +243,7 @@ export function createInteriors({ scene, player, game, records, heightAt, food, 
       document.body.classList.add('indoors'); $('placechip').textContent = `📍 ${r.name}`; $('placechip').hidden = false;
       game.toast(`🚪 ${r.name}. ${id === 'mck' ? 'Footnotes Café is by the door; sit at a study table to study.' : id === 'stamp' || r.menu ? 'Walk up to any station to order, then grab a seat.' : 'Grab a seat: class is in session.'}`);
       const S = game.state; S.visited = S.visited || {}; if (!S.visited[id]) { S.visited[id] = 1; game.gain(10, `Explored ${r.name}`); game.save(); }
-    });
+    }, r.name, 'Entering');
   }
   function leave() {
     const d = back; if (!inside || !d) return;
